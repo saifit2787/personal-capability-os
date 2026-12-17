@@ -5,10 +5,11 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 
 ## 2. Arsitektur & Stack Teknologi
 - **Framework**: Laravel v13.47.0 (di dalam folder `src/`)
-- **PHP Runtime**: PHP 8.4 (`php:8.4-fpm-alpine` + `pdo_mysql`, container `pcos_app`)
+- **PHP Runtime**: PHP 8.4.28 (`pdo_mysql`, `intl`), container `pcos_app`
 - **Web Server**: Nginx Alpine (`http://127.0.0.1:8088` -> `pcos_web:80` -> `app:9000`, root `/var/www/html/public`)
 - **Database**: MariaDB 11.4.4 (`127.0.0.1:3307` -> `pcos_db:3306`, db `pcos`, user `pcos`)
-- **Cache, Session & Queue**: Redis 7 Alpine (`127.0.0.1:6380` -> `pcos_redis:6379`, client `predis/predis`)
+- - **Cache, Session & Queue**: Redis 7 Alpine, Predis, cache/session/queue menggunakan Redis.
+- **Queue Worker**: Container `pcos_worker`, menjalankan `php artisan queue:work`.
 
 ## 3. Keputusan Teknis Penting
 - `src/composer.json` mensyaratkan PHP `^8.3`, sehingga kompatibel dengan runtime PHP 8.4.
@@ -22,6 +23,10 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 - `php artisan migrate --force` -> Berhasil ke MariaDB `pcos` (OK)
 - `Redis::ping()` -> `PONG` (OK)
 - Browser `http://127.0.0.1:8088` -> HTTP 200 OK (halaman awal Laravel v13.47.0 tampil)
+- `php artisan db:show` -> Berhasil terhubung ke MariaDB (OK)
+- `Redis::ping()` -> PONG (OK)
+- `docker compose ps worker` -> Up (OK)
+- `php artisan queue:failed` -> No failed jobs found
 
 ## 5. Pekerjaan Berikutnya (Milestone 2)
 1. Buat endpoint `/api/health` (cek status Laravel, MariaDB, dan Redis).

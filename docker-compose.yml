@@ -30,9 +30,12 @@ services:
     container_name: pcos_db
     environment:
       MARIADB_DATABASE: pcos
-      MARIADB_USER: pcos
-      MARIADB_PASSWORD: pcos_secret
-      MARIADB_ROOT_PASSWORD: root_secret
+      # MARIADB_USER: pcos
+      # MARIADB_PASSWORD: pcos_secret
+      # MARIADB_ROOT_PASSWORD: root_secret
+      MARIADB_USER: ${MARIADB_USER}
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}      
     ports:
       - "3307:3306"
     volumes:
@@ -51,6 +54,21 @@ services:
       - "6380:6379"
     volumes:
       - redis_data:/data
+    restart: unless-stopped
+  
+  worker:
+    build:
+      context: ./docker/php
+    container_name: pcos_worker
+    working_dir: /var/www/html
+    volumes:
+      - ./src:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    command: php artisan queue:work redis --sleep=3 --tries=3 --timeout=90
     restart: unless-stopped
 
 volumes:
