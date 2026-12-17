@@ -5,13 +5,13 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 
 ## 2. Arsitektur & Stack Teknologi
 - **Framework**: Laravel v13.47.0 (di dalam folder `src/`)
-- **PHP Runtime**: PHP 8.3.37 (`php:8.3-fpm-alpine` + `pdo_mysql`, container `pcos_app`)
+- **PHP Runtime**: PHP 8.4 (`php:8.4-fpm-alpine` + `pdo_mysql`, container `pcos_app`)
 - **Web Server**: Nginx Alpine (`http://127.0.0.1:8088` -> `pcos_web:80` -> `app:9000`, root `/var/www/html/public`)
 - **Database**: MariaDB 11.4.4 (`127.0.0.1:3307` -> `pcos_db:3306`, db `pcos`, user `pcos`)
 - **Cache, Session & Queue**: Redis 7 Alpine (`127.0.0.1:6380` -> `pcos_redis:6379`, client `predis/predis`)
 
 ## 3. Keputusan Teknis Penting
-- `platform.php` dikunci ke `8.3.37` di `src/composer.json` agar dependency Composer sinkron dengan container PHP 8.3.
+- `src/composer.json` mensyaratkan PHP `^8.3`, sehingga kompatibel dengan runtime PHP 8.4.
 - Redis memakai `predis/predis` (`REDIS_CLIENT=predis`) untuk build image ringan tanpa compile C di WSL2.
 - Port host Nginx diarahkan ke `127.0.0.1:8088:80` untuk menghindari bentrok port `8080` dan bug IPv6 `localhost` di WSL2.
 - Permission folder `storage/` dan `bootstrap/cache/` sudah dibuka (`777`) dan `APP_KEY` sudah digenerate.
