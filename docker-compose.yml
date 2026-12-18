@@ -12,6 +12,8 @@ services:
       redis:
         condition: service_started
     restart: unless-stopped
+    environment:
+      TZ: Asia/Jakarta
 
   web:
     image: nginx:alpine
@@ -24,18 +26,22 @@ services:
     depends_on:
       - app
     restart: unless-stopped
+    environment:
+      TZ: Asia/Jakarta
 
   db:
     image: mariadb:11.4.4
     container_name: pcos_db
     environment:
-      MARIADB_DATABASE: pcos
+      # MARIADB_DATABASE: pcos
       # MARIADB_USER: pcos
       # MARIADB_PASSWORD: pcos_secret
       # MARIADB_ROOT_PASSWORD: root_secret
+      MARIADB_DATABASE: ${MARIADB_DATABASE}
       MARIADB_USER: ${MARIADB_USER}
       MARIADB_PASSWORD: ${MARIADB_PASSWORD}
       MARIADB_ROOT_PASSWORD: ${MARIADB_ROOT_PASSWORD}      
+      TZ: Asia/Jakarta
     ports:
       - "3307:3306"
     volumes:
@@ -46,6 +52,7 @@ services:
       timeout: 5s
       retries: 10
     restart: unless-stopped
+
 
   redis:
     image: redis:7-alpine
@@ -70,6 +77,8 @@ services:
         condition: service_started
     command: php artisan queue:work redis --sleep=3 --tries=3 --timeout=90
     restart: unless-stopped
+    environment:
+      TZ: Asia/Jakarta
 
 volumes:
   db_data:
