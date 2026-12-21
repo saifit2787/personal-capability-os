@@ -1,0 +1,147 @@
+<?php
+
+namespace App\Modules\Chat\Http\Controllers;
+
+use App\Http\Controllers\Controller;
+use App\Modules\Chat\Models\Conversation;
+use App\Modules\Chat\Services\ChatService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Throwable;
+
+class ChatController extends Controller
+{
+    private const TASK_TYPES = ['general', 'coding', 'summary', 'analysis', 'architecture', 'classification', 'tagging'];
+
+    /**
+     * GET /api/chat/models — model aktif yang provider-nya punya API key (bisa dipilih di UI chat).
+     */
+    public function models(): JsonResponse
+    {
+        $models = DB::table('ai_models')
+            ->join('ai_providers', 'ai_models.provider_id', '=', 'ai_providers.id')
+            ->where('ai_models.is_active', true)
+            ->where('ai_providers.is_active', true)
+            ->orderBy('ai_providers.priority')
+            ->orderBy('ai_models.id')
+            ->get([
+                'ai_models.id',
+                'ai_providers.name as provider',
+                'ai_models.model_key',
+                'ai_models.capability_tier',
+                'ai_models.is_free',
+            ])
+            ->filter(fn ($m) => filled(config("ai.providers.{$m->provider}.api_key")))
+            ->values();
+
+        return response()->json(['data' => $models]);
+    }
+
+    /**
+     * GET /api/conversations
+     */
+    public function index(): JsonResponse
+    {
+        $conversations = Conversation::query()
+            ->orderByDesc('updated_at')
+            ->limit(100)
+            ->get(['id', 'title', 'project_id', 'mode', 'updated_at']);
+
+        return response()->json(['data' => $conversations]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $validated = $request->validate([
+            'title' => ['nullable', 'string', 'max:150'],
+            'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+        ]);
+
+        $conversation = Conversation::create($validated);
+
+        return response()->json(['status' => 'created', 'data' => $conversation], 201);
+    }
+
+    /**
+     * GET /api/conversations/{id} — percakapan beserta seluruh pesannya.
+     */
+    public function show(Conversation $conversation): JsonResponse
+    {
+        return response()->json([
+            'data' => $conversation,
+            'messages' => $conversation->messages()->get(),
+        ]);
+    }
+
+    public function update(Request $request, Conversation $conversation): JsonResponse
+    {
+        $validated = $request->validate([
+            'title' => ['required', 'string', 'max:150'],
+        ]);
+
+        $conversation->update($validated);
+
+        return response()->json(['status' => 'updated', 'data' => $conversation]);
+    }
+
+    public function destroy(Conversation $conversation): JsonResponse
+    {
+        $conversation->delete();
+
+        return response()->json(['status' => 'deleted']);
+    }
+
+    /**
+     * POST /api/conversations/{id}/messages
+     */
+    public function send(Request $request, Conversation $conversation, ChatService $chat): JsonResponse
+    {
+        $validated = $request->validate([
+            'content' => ['required', 'string', 'max:20000'],
+            'task_type' => ['nullable', Rule::in(self::TASK_TYPES)],
+            'priority' => ['nullable', Rule::in(['low', 'normal', 'high'])],
+            'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
+        ]);
+
+        set_time_limit(180);
+        $modelId = $validated['model_id'] ?? null;
+
+        try {
+            [$userMessage, $assistantMessage] = $chat->send(
+                $conversation,
+                $validated['content'],
+                $validated['task_type'] ?? 'general',
+                $validated['priority'] ?? 'normal',
+                $modelId,
+            );
+        } catch (Throwable $e) {
+            $prefix = $modelId
+                ? 'Model yang dipilih gagal menjawab. Pilih model lain atau mode Otomatis. '
+                : 'Semua provider AI gagal menjawab. ';
+
+            return response()->json([
+                'status' => 'failed',
+                'message' => $prefix . $this->safeError($e),
+            ], 502);
+        }
+
+        return response()->json([
+            'status' => 'ok',
+            'conversation' => ['id' => $conversation->id, 'title' => $conversation->title],
+            'messages' => [$userMessage, $assistantMessage],
+        ]);
+    }
+
+    /**
+     * Pesan error provider bisa memuat URL beserta ?key=..., jadi disamarkan.
+     */
+    protected function safeError(Throwable $e): string
+    {
+        $message = preg_replace('/([?&]key=)[^&\s"\']+/i', '$1***', $e->getMessage());
+
+        return Str::limit((string) $message, 300);
+    }
+}

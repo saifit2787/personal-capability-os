@@ -53,6 +53,17 @@ services:
       retries: 10
     restart: unless-stopped
 
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: pcos_phpmyadmin
+    ports:
+      - "8089:80"
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+    depends_on:
+      - db
+    restart: unless-stopped
 
   redis:
     image: redis:7-alpine

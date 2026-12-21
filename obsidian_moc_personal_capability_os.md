@@ -1,0 +1,173 @@
+---
+title: Personal Capability OS (PCOS) v1.0
+tags:
+  - pcos
+  - laravel-13
+  - ai-gateway
+  - modular-monolith
+  - mvp
+status: in-progress
+framework: Laravel Framework 13.48.0
+---
+
+# Personal Capability OS (PCOS) v1.0 — Dokumentasi Proyek
+
+> Terakhir diperbarui: 21 Desember 2026 (Milestone 3 berjalan: `Projects` dan `Memory` selesai, halaman login ditambahkan).
+
+## 1. Tujuan Program
+
+**Personal Capability OS** adalah sistem operasi produktivitas dan pengembangan kapabilitas pribadi berbasis **Laravel 13.48.0 (Modular Monolith)** yang dirancang untuk:
+
+* **Menjadi Satu Pintu AI (AI Gateway):** Tidak mengunci aplikasi pada satu penyedia AI saja. Mendukung multi-provider (OpenRouter, Gemini, OpenCode, OpenAI) dengan *auto-fallback* jika salah satu provider terkena *rate limit* atau *error*.
+* **Manajemen Anggaran Token yang Jujur & Adaptif:** Mengontrol pemakaian token harian melalui `BudgetAllocator` (`normal`, `warning`, `restricted`, `critical`) dan mencatat pemakaian secara jujur dengan memisahkan `actual_tokens` (resmi dari API) vs `estimated_tokens` (estimasi lokal).
+* **Eksekusi Andal (Sync & Async):** Mendukung respons cepat (Sync) maupun tugas panjang di *background* (Async) menggunakan Redis Queue Worker (`pcos_worker`) agar tidak *timeout*.
+* **Sumber Kebenaran Tunggal:** Menyimpan target proyek, bukti kerja, memori 4 kategori, dan evaluasi kompetensi langsung di database MariaDB 11—bukan sekadar tersebar di riwayat chat.
+
+## 2. Arsitektur & Stack Teknologi
+
+* **Backend:** Laravel Framework 13.48.0 (PHP) — Modular Monolith (`app/Modules/...`)
+* **Frontend:** Blade + HTML/CSS + JavaScript/jQuery (tanpa proses build Node/Vite)
+* **Database:** MariaDB 11 (`pcos_db`, port host `3307`)
+* **Queue & Cache:** Redis + Laravel Queue Worker (`pcos_worker`)
+* **Web Server / Lokal:** Docker Compose (`pcos_app`, `pcos_web`, `pcos_db`, `pcos_worker`)
+
+### Struktur `app/Modules/`
+
+* `[[AIGateway]]/` — Kontrak `AIProviderInterface`, DTO (`AIRequest`, `AIResponse`), 4 Adapter Provider, `ModelRouter`, `TokenEstimator`, `UsageTracker`.
+* `[[AIResourceManager]]/` — Model `AIUsageLog`, `AIQuotaSnapshot`, dan service `BudgetAllocator`.
+* `[[MasterAgent]]/` — *(Rencana berikutnya)* Orchestrator & Prompts.
+* `[[Projects]]/` — **(Selesai)** CRUD proyek dan tugas (`project_tasks`) di `/api/projects` dan `/api/tasks`.
+* `[[Memory]]/` — **(Selesai)** CRUD memori 4 kategori (`personal`, `competency`, `project`, `activity`) di `/api/memories`; `is_editable=false` mengunci ubah/hapus.
+* `[[Assessment]]/` — *(Rencana berikutnya)* Tes kecil & evaluasi kompetensi 2 mingguan.
+* `[[Workflows]]/` — *(Rencana berikutnya)* Proses non-agentic (`Learning`, `Coach`, `WorkExecution`).
+
+## 3. Progres Sampai Saat Ini
+
+### ✅ Sudah Selesai & Terverifikasi
+
+1. **Kontrak & DTO `AIGateway`:** `AIProviderInterface`, `AIRequest`, dan `AIResponse` (`readonly class` PHP 8.2+).
+2. **4 Adapter Provider:** `OpenRouterProvider`, `GeminiProvider`, `OpenCodeProvider`, dan `OpenAIProvider` sudah mengukur `latency_ms` (`hrtime(true)`) dan memisahkan `actual_tokens` vs `source_type`.
+3. **Kejujuran Data (`TokenEstimator` & `UsageTracker`):**
+   * `TokenEstimator` sudah diuji manual dan akurat (rumus `ceil(mb_strlen / 4) + 4` per pesan + `2` priming overhead).
+   * `UsageTracker` sudah diuji ke `OpenRouterProvider` dan masuk ke tabel `ai_usage_logs` dengan `source_type = "actual"`.
+4. **Database Inti MVP v1.0:** Migration `create_pcos_core_tables` selesai dijalankan (8 tabel: `ai_providers`, `ai_models`, `ai_usage_logs`, `ai_quota_snapshots`, `projects`, `project_tasks`, `memories`, `assessments`).
+5. **Seeder Awal:** `AIProviderAndModelSeeder` siap dan *idempotent* untuk mengisi 4 provider beserta `capability_tier` dan status `is_free`.
+6. **Routing Adaptif & Budget:** `BudgetAllocator` dan `ModelRouter` sudah berfungsi memilih model berdasarkan `task_type`, `priority`, dan mode anggaran.
+7. **Asynchronous Queue:** `ProcessAIRequestJob` terhubung ke Redis worker `pcos_worker` dengan penyimpanan status di Redis Cache (`ai_job:{jobId}`).
+8. **API Endpoints:**
+   * `GET /api/ai/budget` — Status mode anggaran `BudgetAllocator`.
+   * `GET /api/ai/summary` — Ringkasan global & per provider langsung dari `ai_usage_logs` (teruji: 5 request sukses — 4 OpenRouter, 1 Gemini).
+   * `POST /api/ai/generate` — Eksekusi Sync via `ModelRouter`.
+   * `POST /api/ai/generate-async` & `GET /api/ai/jobs/{jobId}` — Eksekusi Async via Redis queue.
+   * `GET /api/health` — Status database, Redis, cache (publik).
+   * `/api/projects`, `/api/tasks`, `/api/memories` — CRUD (butuh login atau Basic Auth).
+9. **Dashboard Monitoring (`/ai-dashboard`):** UI Blade + jQuery untuk memantau budget, tabel token per provider, dan form uji Sync/Async dengan polling otomatis.
+10. **Modul `Projects`:** CRUD proyek dan tugas.
+11. **Modul `Memory`:** CRUD memori 4 kategori dengan filter `?category=&project_id=`.
+12. **Autentikasi:** halaman login `/login` sebagai halaman awal (sesi Laravel di Redis, batas 5 percobaan/menit per email+IP, tombol Keluar di dashboard). Route API pribadi memakai grup middleware `pcos` (`SessionOrBasicAuth`): sesi login untuk browser atau HTTP Basic Auth untuk curl/script.
+13. **Health check:** `GET /api/health` (publik) mengecek database, Redis, dan cache.
+14. **`MockProvider`:** dengan `AI_DEFAULT_PROVIDER=mock`, request dijawab stub tanpa memanggil API eksternal.
+15. **Routing menghormati provider default:** `AI_DEFAULT_PROVIDER` selalu dicoba pertama.
+16. **Validasi terpusat:** `GenerateAIRequest` (FormRequest).
+17. **Pembersihan:** gateway lama `Services/AI` dan migrasi `ai_request_logs` sudah dihapus dari kode.
+
+### 🚧 Masalah yang Diketahui
+
+* **Model gratis OpenCode tidak bisa dipakai lewat API.** Request dari aplikasi ditolak (`Model is unavailable` / `FreeUsageLimitError`), sedangkan OpenCode CLI berhasil karena memakai akses gratis bawaannya sendiri. Pilihan: nonaktifkan provider (`ai_providers.is_active = 0`) atau pakai model Zen berbayar (set `is_free = 0`). Aplikasi tetap berjalan karena auto-fallback.
+* *(Terselesaikan)* Dashboard tertahan di `LOADING...` karena `<script>` terpotong.
+
+### ⏭️ Langkah Selanjutnya
+
+* Memutuskan nasib provider OpenCode (nonaktifkan atau pakai model berbayar).
+* Membangun modul `[[Assessment]]` (skor 0–100 per area kompetensi, level kemandirian, bukti; evaluasi 2 mingguan).
+* Membangun `[[Workflows]]` dan `[[MasterAgent]]` (orkestrator yang membaca `[[Memory]]` dan `[[Assessment]]`).
+
+## 4. Alur Program (Request Flow)
+
+### A. Alur Eksekusi Sinkron (Sync)
+
+```text
+User / Dashboard / Postman
+   │  POST /api/ai/generate (prompt, task_type, priority)
+   ▼
+AIResourceController::generate()
+   │  Membuat DTO AIRequest
+   ▼
+ModelRouter::dispatch(AIRequest)
+   ├──► TokenEstimator::estimateMessages()  (hitung estimasi awal)
+   ├──► BudgetAllocator::currentMode()      (normal / warning / restricted / critical)
+   ├──► Query ai_providers + ai_models      (urutkan berdasarkan capability_tier, is_free, priority)
+   ▼
+Loop Kandidat Provider (Auto-Fallback)
+   ├──► Adapter::generate(AIRequest)        (mis. OpenRouter / Gemini / OpenCode / OpenAI)
+   ├──► Jika SUKSES: UsageTracker::recordSuccess() ──► Tabel ai_usage_logs (status: success)
+   └──► Jika GAGAL:  UsageTracker::recordFailure() ──► Tabel ai_usage_logs (status: failed) ──► Lanjut kandidat berikutnya
+   ▼
+Return JSON Response (provider, model, content, usage, latency_ms)
+```
+
+### B. Alur Eksekusi Asinkron (Async Queue)
+
+```text
+User / Dashboard
+   │  POST /api/ai/generate-async
+   ▼
+AIResourceController::generateAsync()
+   ├──► Generate UUID job_id
+   ├──► Redis Cache: ai_job:{job_id} = { status: "queued" }
+   └──► Dispatch ProcessAIRequestJob ke Redis Queue (pcos_worker)
+   ▼
+HTTP 202 Accepted (mengembalikan job_id & check_url)
+   │
+   ▼  (Di background oleh container pcos_worker)
+ProcessAIRequestJob::handle(ModelRouter)
+   ├──► Update Cache: status = "processing"
+   ├──► ModelRouter::dispatch(AIRequest)
+   └──► Update Cache: status = "completed" (+ hasil) atau "failed" (+ error)
+   │
+   ▼  (Polling setiap 1.5 detik dari Dashboard)
+GET /api/ai/jobs/{job_id} ──► Tampilkan hasil ke layar & refresh tabel/budget
+```
+
+## 5. Hal Penting yang Harus Diperhatikan
+
+> [!important] Kejujuran Data Token
+> * Kolom `actual_tokens` **hanya boleh diisi** jika provider mengembalikan data resmi (`usage.total_tokens` atau `usageMetadata.totalTokenCount`).
+> * Jangan pernah menimpa `actual_tokens` dengan angka estimasi.
+> * Selisih besar antara `actual_tokens` dan `estimated_tokens` pada model *reasoning* (seperti `nvidia/nemotron-3.5-lightning:free`) adalah **normal** karena API ikut menghitung *thinking/reasoning tokens* di balik layar.
+
+> [!warning] Operasional Docker & Queue
+> * **Restart Queue Worker Setelah Ubah Kode:** `pcos_worker` menyimpan kode PHP di memori. Setiap kali mengubah `ProcessAIRequestJob`, `ModelRouter`, atau provider, wajib jalankan `docker restart pcos_worker`.
+> * **Refresh Autoload & Cache View:** Jika menambah class baru di `app/Modules/`, jalankan `docker exec -it pcos_app composer dump-autoload`. Jika mengubah Blade, jalankan `docker exec -it pcos_app php artisan view:clear` lalu `Ctrl + Shift + R` di browser.
+> * **Keamanan API Key:** Semua API key hanya disimpan di `src/.env`, tidak pernah di-*hardcode*.
+
+> [!warning] Autentikasi & Rahasia
+> * Username login adalah **email** (contoh `saiful@local`), bukan nama.
+> * Route API baru yang berisi data pribadi wajib dibungkus `Route::middleware('pcos')`.
+> * Di PowerShell gunakan `curl.exe` dan `-u email:password` untuk memanggil API.
+> * Jangan menempelkan isi `.env` ke chat atau repositori; jika bocor, cabut dan buat ulang key.
+> * Sebelum dipindah ke server, set `APP_DEBUG=false`.
+
+## 6. Petunjuk & Q&A Troubleshooting
+
+**Q: Kenapa `actual_tokens` di `ai_usage_logs` jauh lebih besar dari `estimated_tokens`?**
+> **A:** `TokenEstimator` hanya menghitung panjang teks `messages` + jawaban akhir (`content`). Model bertipe *reasoning* menghasilkan token berpikir internal yang tidak tampil di `content`, tetapi tetap dihitung resmi oleh provider.
+
+**Q: Kenapa muncul error `Interface "App\Modules\AIGateway\Contracts\AIProviderInterface" not found`?**
+> **A:** Pastikan file berada tepat di `src/app/Modules/AIGateway/Contracts/AIProviderInterface.php` dengan namespace `App\Modules\AIGateway\Contracts`, lalu jalankan `docker exec -it pcos_app composer dump-autoload`.
+
+**Q: Kenapa tampilan `/ai-dashboard` stuck di `LOADING...` padahal API `/api/ai/budget` dan `/api/ai/summary` normal?**
+> **A:** Buka Console browser (`F12`). Ketik `typeof $`:
+> * Jika `'undefined'`, CDN jQuery gagal dimuat/diblokir.
+> * Jika `'function'`, ketik `loadDashboardData()`. Jika muncul `is not defined`, berarti blok `<script>` di `dashboard.blade.php` terpotong atau ada error sintaks JS. Ganti ulang blok `<script>` secara utuh, jalankan `php artisan view:clear`, lalu `Ctrl + Shift + R`.
+
+**Q: Bagaimana cara mengecek isi tabel MariaDB dengan cepat?**
+> **A:** Jalankan salah satu perintah berikut di PowerShell:
+> * `docker exec -it pcos_app php artisan db:show`
+> * Atau pakai GUI (DBeaver/HeidiSQL) ke host `127.0.0.1` port **`3307`**.
+
+**Q: Bagaimana cara memantau apakah `pcos_worker` benar-benar memproses job Async?**
+> **A:** Jalankan `docker logs -f pcos_worker` di PowerShell, lalu kirim request lewat mode Async di `/ai-dashboard`.
+
+**Q: Di mana mengatur batas token harian untuk `BudgetAllocator`?**
+> **A:** Tambahkan atau ubah variabel `AI_DAILY_TOKEN_BUDGET=100000` di `src/.env` (default 100.000 token/hari).

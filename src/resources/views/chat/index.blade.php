@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light dark">
+    <title>Chat — Personal Capability OS</title>
+    <style>
+        :root {
+            --bg: #ffffff;
+            --side: #f6f7fb;
+            --text: #0f172a;
+            --muted: #64748b;
+            --border: #e2e6ee;
+            --input-bg: #ffffff;
+            --primary: #4f46e5;
+            --primary-hover: #4338ca;
+            --ring: rgba(79, 70, 229, .25);
+            --user-bg: #4f46e5;
+            --user-text: #ffffff;
+            --code-bg: #0f172a;
+            --code-text: #e2e8f0;
+            --inline-code: #eef0f7;
+            --danger: #b91c1c;
+            --danger-bg: #fef2f2;
+            --danger-border: #fecaca;
+            --hover: rgba(100, 116, 139, .12);
+        }
+        @media (prefers-color-scheme: dark) {
+            :root {
+                --bg: #0b0f1a;
+                --side: #0f1524;
+                --text: #e6e9f2;
+                --muted: #94a3b8;
+                --border: #252e42;
+                --input-bg: #111827;
+                --primary: #6366f1;
+                --primary-hover: #7c7ff5;
+                --ring: rgba(129, 140, 248, .35);
+                --user-bg: #4f46e5;
+                --code-bg: #060912;
+                --code-text: #e2e8f0;
+                --inline-code: #1a2236;
+                --danger: #fca5a5;
+                --danger-bg: #2a1215;
+                --danger-border: #5b1d22;
+                --hover: rgba(148, 163, 184, .12);
+            }
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { height: 100%; }
+        body {
+            font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            -webkit-font-smoothing: antialiased;
+            line-height: 1.55;
+            overflow: hidden;
+        }
+        button, select, textarea { font: inherit; color: inherit; }
+
+        .app { display: flex; height: 100vh; height: 100dvh; }
+
+        /* ---------- Sidebar ---------- */
+        .side {
+            width: 280px;
+            flex: none;
+            display: flex;
+            flex-direction: column;
+            background: var(--side);
+            border-right: 1px solid var(--border);
+        }
+        .side-head { padding: 16px 14px 10px; }
+        .brand {
+            display: flex; align-items: center; gap: 10px;
+            font-weight: 600; font-size: 15px; margin-bottom: 14px;
+        }
+        .logo-mark {
+            width: 30px; height: 30px; border-radius: 9px;
+            background: linear-gradient(135deg, #6366f1, #22d3ee);
+            display: grid; place-items: center; flex: none;
+        }
+        .logo-mark svg { width: 17px; height: 17px; }
+        .new-btn {
+            width: 100%; height: 40px; border-radius: 10px;
+            border: 1px solid var(--border); background: var(--bg);
+            cursor: pointer; font-weight: 500; font-size: 14px;
+            transition: background .15s, border-color .15s;
+        }
+        .new-btn:hover { background: var(--hover); }
+        .list { flex: 1; overflow-y: auto; padding: 6px 8px; }
+        .item {
+            display: flex; align-items: center; gap: 6px;
+            padding: 9px 10px; border-radius: 9px; cursor: pointer;
+            font-size: 14px; color: var(--text);
+        }
+        .item:hover { background: var(--hover); }
+        .item.active { background: var(--hover); font-weight: 600; }
+        .item .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .item .del {
+            display: none; border: none; background: transparent; cursor: pointer;
+            color: var(--muted); width: 24px; height: 24px; border-radius: 6px; font-size: 16px; line-height: 1;
+        }
+        .item:hover .del, .item.active .del { display: block; }
+        .item .del:hover { color: var(--danger); background: var(--hover); }
+        .empty-list { color: var(--muted); font-size: 13px; padding: 12px 10px; }
+        .side-foot {
+            padding: 10px 14px; border-top: 1px solid var(--border);
+            display: flex; gap: 8px; align-items: center; justify-content: space-between;
+            font-size: 13px;
+        }
+        .side-foot a, .side-foot button {
+            color: var(--muted); text-decoration: none; background: none; border: none; cursor: pointer; padding: 6px 8px; border-radius: 8px;
+        }
+        .side-foot a:hover, .side-foot button:hover { background: var(--hover); color: var(--text); }
+        .side-foot form { margin: 0; }
+
+        /* ---------- Main ---------- */
+        .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+        .top {
+            height: 54px; flex: none; display: flex; align-items: center; gap: 12px;
+            padding: 0 18px; border-bottom: 1px solid var(--border);
+        }
+        .menu-btn {
+            display: none; width: 34px; height: 34px; border-radius: 8px; border: none;
+            background: transparent; cursor: pointer; font-size: 20px;
+        }
+        .menu-btn:hover { background: var(--hover); }
+        .top .title { flex: 1; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .chip {
+            font-size: 12px; color: var(--muted); border: 1px solid var(--border);
+            border-radius: 999px; padding: 3px 10px; white-space: nowrap; max-width: 46%;
+            overflow: hidden; text-overflow: ellipsis;
+        }
+        .chip:empty { display: none; }
+
+        .scroll { flex: 1; overflow-y: auto; }
+        .thread { max-width: 780px; margin: 0 auto; padding: 24px 20px 12px; }
+
+        .welcome { text-align: center; padding: 14vh 10px 0; }
+        .welcome h2 { font-size: 26px; font-weight: 650; letter-spacing: -.02em; margin-bottom: 10px; }
+        .welcome p { color: var(--muted); max-width: 460px; margin: 0 auto; font-size: 15px; }
+
+        .msg { margin-bottom: 22px; display: flex; flex-direction: column; }
+        .msg.user { align-items: flex-end; }
+        .msg.user .bubble {
+            background: var(--user-bg); color: var(--user-text);
+            padding: 10px 14px; border-radius: 16px 16px 4px 16px;
+            max-width: 85%; white-space: pre-wrap; word-wrap: break-word; font-size: 15px;
+        }
+        .msg.ai .bubble { font-size: 15px; word-wrap: break-word; max-width: 100%; }
+        .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+        .md p { margin-bottom: 12px; }
+        .md p:last-child { margin-bottom: 0; }
+        .md ul, .md ol { margin: 0 0 12px 22px; }
+        .md li { margin-bottom: 4px; }
+        .md h4 { font-size: 15px; margin: 14px 0 8px; }
+        .md code {
+            background: var(--inline-code); padding: 1px 6px; border-radius: 6px;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13.5px;
+        }
+        .code { position: relative; margin: 0 0 12px; }
+        .code pre {
+            background: var(--code-bg); color: var(--code-text);
+            padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 13.5px; line-height: 1.5;
+        }
+        .code pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+        .copy {
+            position: absolute; top: 8px; right: 8px; font-size: 12px;
+            background: rgba(255, 255, 255, .12); color: #cbd5e1; border: none;
+            border-radius: 6px; padding: 3px 9px; cursor: pointer;
+        }
+        .copy:hover { background: rgba(255, 255, 255, .22); }
+
+        .switch {
+            align-self: center; font-size: 12.5px; color: var(--muted);
+            border: 1px dashed var(--border); border-radius: 999px; padding: 4px 14px;
+            margin: 2px 0 22px; text-align: center;
+        }
+
+        .typing { display: inline-flex; gap: 5px; padding: 6px 0; }
+        .typing span {
+            width: 7px; height: 7px; border-radius: 50%; background: var(--muted);
+            animation: blink 1.2s infinite ease-in-out;
+        }
+        .typing span:nth-child(2) { animation-delay: .2s; }
+        .typing span:nth-child(3) { animation-delay: .4s; }
+        @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+
+        /* ---------- Composer ---------- */
+        .composer { flex: none; padding: 8px 20px 16px; }
+        .composer-inner { max-width: 780px; margin: 0 auto; }
+        .error {
+            display: flex; gap: 10px; align-items: flex-start;
+            border: 1px solid var(--danger-border); background: var(--danger-bg); color: var(--danger);
+            border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-bottom: 10px;
+        }
+        .error[hidden] { display: none; }
+        .box {
+            display: flex; align-items: flex-end; gap: 8px;
+            border: 1px solid var(--border); background: var(--input-bg);
+            border-radius: 14px; padding: 8px 8px 8px 14px;
+            transition: border-color .15s, box-shadow .15s;
+        }
+        .box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--ring); }
+        textarea {
+            flex: 1; border: none; outline: none; resize: none; background: transparent;
+            font-size: 15px; line-height: 1.5; max-height: 200px; padding: 6px 0;
+        }
+        textarea::placeholder { color: var(--muted); opacity: .8; }
+        select {
+            border: 1px solid var(--border); background: var(--input-bg); border-radius: 8px;
+            height: 34px; padding: 0 8px; font-size: 13px; color: var(--muted); cursor: pointer;
+        }
+        select#model { max-width: 190px; text-overflow: ellipsis; }
+        select:disabled { opacity: .5; cursor: not-allowed; }
+        .send {
+            height: 36px; padding: 0 16px; border: none; border-radius: 10px;
+            background: var(--primary); color: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
+            transition: background .15s;
+        }
+        .send:hover { background: var(--primary-hover); }
+        .send:disabled { opacity: .55; cursor: progress; }
+        .hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+        .scrim { display: none; }
+
+        @media (max-width: 800px) {
+            .side {
+                position: fixed; z-index: 20; inset: 0 auto 0 0; transform: translateX(-100%);
+                transition: transform .2s; width: 288px;
+            }
+            .side.open { transform: none; }
+            .scrim.show { display: block; position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); }
+            .menu-btn { display: block; }
+            .chip { display: none; }
+            textarea { font-size: 16px; }
+            .hint { display: none; }
+        }
+        @media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: .6; } * { transition: none !important; } }
+    </style>
+</head>
+<body>
+<div class="app">
+
+    <aside class="side" id="side">
+        <div class="side-head">
+            <div class="brand">
+                <span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 18v-5M12 18V9M18 18V5"/></svg></span>
+                <span>Personal Capability OS</span>
+            </div>
+            <button type="button" class="new-btn" id="new-chat">+ Percakapan baru</button>
+        </div>
+        <div class="list" id="list"></div>
+        <div class="side-foot">
+            <a href="/ai-dashboard">Dashboard AI</a>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit">Keluar</button>
+            </form>
+        </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <main class="main">
+        <header class="top">
+            <button type="button" class="menu-btn" id="menu" aria-label="Buka daftar percakapan">&#9776;</button>
+            <div class="title" id="title">Percakapan baru</div>
+            <div class="chip" id="chip"></div>
+        </header>
+
+        <div class="scroll" id="scroll"><div class="thread" id="thread"></div></div>
+
+        <div class="composer">
+            <div class="composer-inner">
+                <div class="error" id="error" hidden></div>
+                <div class="box">
+                    <textarea id="input" rows="1" placeholder="Tulis pesan..." autofocus></textarea>
+                    <select id="model" title="Model AI yang menjawab">
+                        <option value="">Otomatis</option>
+                    </select>
+                    <select id="task" title="Jenis tugas (dipakai mode Otomatis untuk memilih model)">
+                        <option value="general">Umum</option>
+                        <option value="coding">Coding</option>
+                        <option value="analysis">Analisis</option>
+                        <option value="summary">Ringkas</option>
+                    </select>
+                    <button type="button" class="send" id="send">Kirim</button>
+                </div>
+                <div class="hint">Enter kirim &middot; Shift+Enter baris baru &middot; Riwayat dikirim utuh ke model yang menjawab, jadi pergantian model tetap melanjutkan percakapan ini.</div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<script>
+(function () {
+    var $ = function (id) { return document.getElementById(id); };
+    var state = { convs: [], current: null, messages: [], sending: false };
+
+    /* ---------- API ---------- */
+    function api(method, url, body) {
+        return fetch(url, {
+            method: method,
+            credentials: 'same-origin',
+            headers: {
+                'Accept': 'application/json',
+                'Content-Type': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: body ? JSON.stringify(body) : undefined
+        }).then(function (r) {
+            if (r.status === 401) { window.location.href = '/login'; throw new Error('Sesi habis, silakan masuk lagi.'); }
+            return r.json().catch(function () { return {}; }).then(function (j) {
+                if (!r.ok) { throw new Error(j.message || ('Terjadi kesalahan (' + r.status + ').')); }
+                return j;
+            });
+        });
+    }
+
+    /* ---------- Render teks (aman: escape dulu, baru beri tag) ---------- */
+    function esc(s) {
+        return String(s).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
+    }
+    function fmt(t) {
+        return t.replace(/`([^`\n]+)`/g, '<code>$1</code>').replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    }
+    function paragraphs(text) {
+        return text.split(/\n{2,}/).map(function (par) {
+            par = par.trim();
+            if (!par) { return ''; }
+            var lines = par.split('\n');
+            if (lines.every(function (l) { return /^\s*[-*]\s+/.test(l); })) {
+                return '<ul>' + lines.map(function (l) { return '<li>' + fmt(l.replace(/^\s*[-*]\s+/, '')) + '</li>'; }).join('') + '</ul>';
+            }
+            if (lines.every(function (l) { return /^\s*\d+[.)]\s+/.test(l); })) {
+                return '<ol>' + lines.map(function (l) { return '<li>' + fmt(l.replace(/^\s*\d+[.)]\s+/, '')) + '</li>'; }).join('') + '</ol>';
+            }
+            var h = par.match(/^#{1,4}\s+(.+)$/);
+            if (h && lines.length === 1) { return '<h4>' + fmt(h[1]) + '</h4>'; }
+            return '<p>' + fmt(par).replace(/\n/g, '<br>') + '</p>';
+        }).join('');
+    }
+    function md(text) {
+        var out = '';
+        String(text).split('```').forEach(function (part, i) {
+            if (i % 2 === 1) {
+                var nl = part.indexOf('\n');
+                var code = nl > -1 ? part.slice(nl + 1) : part;
+                out += '<div class="code"><button type="button" class="copy">Salin</button><pre><code>' +
+                       esc(code.replace(/\n$/, '')) + '</code></pre></div>';
+            } else {
+                out += paragraphs(esc(part));
+            }
+        });
+        return out;
+    }
+
+    /* ---------- Tampilan ---------- */
+    function metaText(m) {
+        var bits = [];
+        if (m.provider_name) { bits.push(m.provider_name); }
+        if (m.model_key) { bits.push(m.model_key); }
+        if (m.latency_ms) { bits.push((m.latency_ms / 1000).toFixed(1).replace('.', ',') + ' dtk'); }
+        return bits.join(' \u00b7 ');
+    }
+
+    function renderList() {
+        var el = $('list');
+        if (!state.convs.length) { el.innerHTML = '<div class="empty-list">Belum ada percakapan.</div>'; return; }
+        el.innerHTML = state.convs.map(function (c) {
+            return '<div class="item' + (c.id === state.current ? ' active' : '') + '" data-id="' + c.id + '">' +
+                   '<span class="t">' + esc(c.title || 'Percakapan baru') + '</span>' +
+                   '<button type="button" class="del" data-del="' + c.id + '" title="Hapus">&times;</button></div>';
+        }).join('');
+    }
+
+    function renderThread() {
+        var html = '', last = null;
+        if (!state.messages.length && !state.sending) {
+            html = '<div class="welcome"><h2>Apa yang ingin kamu kerjakan hari ini?</h2>' +
+                   '<p>Tulis tugas atau pertanyaanmu. Jika model AI berganti di tengah jalan, percakapan tetap berlanjut dengan konteks yang sama.</p></div>';
+        }
+        state.messages.forEach(function (m) {
+            if (m.role === 'user') {
+                html += '<div class="msg user"><div class="bubble">' + esc(m.content) + '</div></div>';
+                return;
+            }
+            var key = (m.provider_name || '') + '/' + (m.model_key || '');
+            if (last && last !== key) {
+                html += '<div class="switch">Model diganti ke <b>' + esc(m.provider_name || '?') +
+                        '</b> &mdash; percakapan dilanjutkan dengan konteks yang sama</div>';
+            }
+            last = key;
+            html += '<div class="msg ai"><div class="bubble md">' + md(m.content) + '</div>' +
+                    '<div class="meta">' + esc(metaText(m)) + '</div></div>';
+        });
+        if (state.sending) {
+            html += '<div class="msg ai"><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div></div>';
+        }
+        $('thread').innerHTML = html;
+        var sc = $('scroll');
+        sc.scrollTop = sc.scrollHeight;
+    }
+
+    function setHeader() {
+        var c = state.convs.filter(function (x) { return x.id === state.current; })[0];
+        $('title').textContent = (c && c.title) ? c.title : 'Percakapan baru';
+        var lastAi = null;
+        state.messages.forEach(function (m) { if (m.role === 'assistant') { lastAi = m; } });
+        $('chip').textContent = lastAi ? ('Model terakhir: ' + (lastAi.provider_name || '?') + ' \u00b7 ' + (lastAi.model_key || '?')) : '';
+    }
+
+    function setBusy(b) {
+        $('send').disabled = b;
+        $('send').textContent = b ? 'Menunggu...' : 'Kirim';
+    }
+    function showError(msg) { var e = $('error'); e.textContent = msg; e.hidden = false; }
+    function hideError() { $('error').hidden = true; }
+    function autosize() {
+        var t = $('input');
+        t.style.height = 'auto';
+        t.style.height = Math.min(t.scrollHeight, 200) + 'px';
+    }
+    function closeSide() { $('side').classList.remove('open'); $('scrim').classList.remove('show'); }
+
+    /* ---------- Aksi ---------- */
+    function loadList() {
+        return api('GET', '/api/conversations').then(function (r) {
+            state.convs = r.data || [];
+            renderList();
+            setHeader();
+        });
+    }
+
+    function openConv(id) {
+        return api('GET', '/api/conversations/' + id).then(function (r) {
+            state.current = r.data.id;
+            state.messages = r.messages || [];
+            renderList(); setHeader(); renderThread();
+            closeSide();
+        }).catch(function (e) { showError(e.message); });
+    }
+
+    function newChat() {
+        state.current = null;
+        state.messages = [];
+        hideError(); renderList(); setHeader(); renderThread(); closeSide();
+        $('input').focus();
+    }
+
+    function removeConv(id) {
+        if (!window.confirm('Hapus percakapan ini beserta seluruh pesannya?')) { return; }
+        api('DELETE', '/api/conversations/' + id).then(function () {
+            if (state.current === id) { newChat(); }
+            return loadList();
+        }).catch(function (e) { showError(e.message); });
+    }
+
+    function send() {
+        if (state.sending) { return; }
+        var text = $('input').value.trim();
+        if (!text) { return; }
+
+        hideError();
+        state.sending = true;
+        setBusy(true);
+        $('input').value = '';
+        autosize();
+        state.messages.push({ role: 'user', content: text, _temp: true });
+        renderThread();
+
+        var ensure = state.current
+            ? Promise.resolve(state.current)
+            : api('POST', '/api/conversations', {}).then(function (r) {
+                state.current = r.data.id;
+                return state.current;
+            });
+
+        ensure.then(function (id) {
+            var payload = { content: text, task_type: $('task').value };
+            if ($('model').value) { payload.model_id = parseInt($('model').value, 10); }
+            return api('POST', '/api/conversations/' + id + '/messages', payload);
+        }).then(function (r) {
+            state.messages = state.messages.filter(function (m) { return !m._temp; }).concat(r.messages);
+        }).catch(function (e) {
+            state.messages = state.messages.filter(function (m) { return !m._temp; });
+            $('input').value = text;   // kembalikan teks agar bisa dikirim ulang
+            autosize();
+            showError(e.message);
+        }).then(function () {
+            state.sending = false;
+            setBusy(false);
+            renderThread();
+            return loadList();
+        });
+    }
+
+    function loadModels() {
+        return api('GET', '/api/chat/models').then(function (r) {
+            var sel = $('model'), groups = {}, order = [];
+            (r.data || []).forEach(function (m) {
+                if (!groups[m.provider]) { groups[m.provider] = []; order.push(m.provider); }
+                groups[m.provider].push(m);
+            });
+            sel.innerHTML = '<option value="">Otomatis</option>' + order.map(function (p) {
+                return '<optgroup label="' + esc(p) + '">' + groups[p].map(function (m) {
+                    return '<option value="' + m.id + '">' + esc(m.model_key) + (m.is_free ? ' \u00b7 gratis' : ' \u00b7 berbayar') + '</option>';
+                }).join('') + '</optgroup>';
+            }).join('');
+            try {
+                var saved = window.localStorage.getItem('pcos_chat_model');
+                if (saved && sel.querySelector('option[value="' + saved + '"]')) { sel.value = saved; }
+            } catch (e) { /* penyimpanan tidak tersedia: abaikan */ }
+            syncTask();
+        }).catch(function () { /* daftar model gagal dimuat: tetap mode Otomatis */ });
+    }
+    function syncTask() { $('task').disabled = !!$('model').value; }
+
+    /* ---------- Event ---------- */
+    $('model').addEventListener('change', function () {
+        syncTask();
+        try { window.localStorage.setItem('pcos_chat_model', $('model').value); } catch (e) { /* abaikan */ }
+    });
+    $('send').addEventListener('click', send);
+    $('new-chat').addEventListener('click', newChat);
+    $('input').addEventListener('input', autosize);
+    $('input').addEventListener('keydown', function (e) {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    });
+    $('list').addEventListener('click', function (e) {
+        var del = e.target.closest('[data-del]');
+        if (del) { e.stopPropagation(); removeConv(parseInt(del.getAttribute('data-del'), 10)); return; }
+        var item = e.target.closest('.item');
+        if (item) { openConv(parseInt(item.getAttribute('data-id'), 10)); }
+    });
+    $('thread').addEventListener('click', function (e) {
+        var btn = e.target.closest('.copy');
+        if (!btn) { return; }
+        var code = btn.parentNode.querySelector('pre').innerText;
+        var done = function () { btn.textContent = 'Tersalin'; setTimeout(function () { btn.textContent = 'Salin'; }, 1500); };
+        if (navigator.clipboard) { navigator.clipboard.writeText(code).then(done); }
+    });
+    $('menu').addEventListener('click', function () { $('side').classList.add('open'); $('scrim').classList.add('show'); });
+    $('scrim').addEventListener('click', closeSide);
+
+    /* ---------- Mulai ---------- */
+    loadModels();
+    renderThread();
+    loadList().then(function () {
+        if (state.convs.length) { openConv(state.convs[0].id); }
+    }).catch(function (e) { showError(e.message); });
+})();
+</script>
+</body>
+</html>

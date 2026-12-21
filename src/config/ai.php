@@ -1,0 +1,52 @@
+<?php
+
+return [
+    /*
+    |--------------------------------------------------------------------------
+    | Default AI Provider
+    |--------------------------------------------------------------------------
+    | Pilihan: "mock", "openai", "gemini", "openrouter"
+    */
+    'default' => env('AI_DEFAULT_PROVIDER', 'mock'),
+    'fallback_order' => array_filter(explode(',', env('AI_FALLBACK_ORDER', 'openrouter,gemini,opencode'))),
+    'daily_token_budget' => (int) env('AI_DAILY_TOKEN_BUDGET', 100000),
+
+    'providers' => [
+        'mock' => [
+            'driver' => 'mock',
+        ],
+
+        'openrouter' => [
+            'driver' => 'openrouter',
+            'api_key' => env('OPENROUTER_API_KEY'),
+            'base_url' => env('OPENROUTER_BASE_URL', 'https://openrouter.ai/api/v1'),
+            'model' => env('OPENROUTER_MODEL', 'nvidia/nemotron-3.5-lightning:free'),
+            'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
+        'openai' => [
+            'driver' => 'openai',
+            'api_key' => env('OPENAI_API_KEY'),
+            'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+            'model' => env('OPENAI_MODEL', 'gpt-4o-mini'),
+            'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
+        'gemini' => [
+            'driver' => 'gemini',
+            'api_key' => env('GEMINI_API_KEY'),
+            'base_url' => env('GEMINI_BASE_URL', 'https://generativelanguage.googleapis.com/v1beta'),
+            'model' => env('GEMINI_MODEL', 'gemini-3.5-flash-lite'),
+            'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
+        'opencode' => [
+            'driver' => 'opencode',
+            'api_key' => env('OPENCODE_API_KEY'),
+            'base_url' => env('OPENCODE_BASE_URL', 'https://opencode.ai/zen/v1'),
+            'model' => env('OPENCODE_MODEL', 'opencode-default'),
+            'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
+    ],
+];

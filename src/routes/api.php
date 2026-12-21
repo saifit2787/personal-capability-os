@@ -1,0 +1,71 @@
+<?php
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
+use App\Http\Controllers\Api\AIResourceController;
+use Illuminate\Support\Facades\Route;
+
+use App\Modules\Projects\Http\Controllers\ProjectController;
+use App\Modules\Memory\Http\Controllers\MemoryController;
+use App\Modules\Chat\Http\Controllers\ChatController;
+use App\Modules\Projects\Http\Controllers\ProjectTaskController;
+
+
+// Route::get('/ai/summary', [AIResourceController::class, 'summary']);
+Route::get('/health', function () {
+    $check = function (callable $fn): string {
+        try {
+            $fn();
+            return 'ok';
+        } catch (\Throwable $e) {
+            return 'error';
+        }
+    };
+
+    $checks = [
+        'database' => $check(fn () => DB::select('select 1')),
+        'redis' => $check(fn () => Redis::connection()->ping()),
+        'cache' => $check(function () {
+            Cache::put('health_check', 'ok', 10);
+            if (Cache::get('health_check') !== 'ok') {
+                throw new \RuntimeException('cache read failed');
+            }
+        }),
+    ];
+
+    $ok = ! in_array('error', $checks, true);
+
+    return response()->json([
+        'status' => $ok ? 'ok' : 'degraded',
+        'app' => 'Personal Capability OS',
+        'checks' => $checks,
+    ], $ok ? 200 : 503);
+});
+Route::get('/user', function (Request $request) {
+    return $request->user();
+})->middleware('auth:sanctum');
+
+Route::middleware('pcos')->group(function () {
+    Route::get('/ai/summary', [AIResourceController::class, 'summary']);
+    Route::get('/ai/budget', [AIResourceController::class, 'budget']);
+    Route::post('/ai/generate', [AIResourceController::class, 'generate']);
+
+    Route::post('/ai/generate-async', [AIResourceController::class, 'generateAsync']);
+    Route::get('/ai/jobs/{jobId}', [AIResourceController::class, 'jobStatus']);
+});
+
+Route::middleware('pcos')->group(function () {
+    Route::apiResource('projects', ProjectController::class);
+    Route::get('/projects/{project}/tasks', [ProjectTaskController::class, 'index']);
+    Route::post('/projects/{project}/tasks', [ProjectTaskController::class, 'store']);
+    Route::patch('/tasks/{task}', [ProjectTaskController::class, 'update']);
+    Route::delete('/tasks/{task}', [ProjectTaskController::class, 'destroy']);
+
+    Route::apiResource('memories', MemoryController::class);
+
+    Route::get('/chat/models', [ChatController::class, 'models']);
+    Route::apiResource('conversations', ChatController::class);
+    Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send']);
+});
