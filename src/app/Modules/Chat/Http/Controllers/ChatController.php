@@ -130,18 +130,33 @@ class ChatController extends Controller
             'task_type' => ['nullable', Rule::in(self::TASK_TYPES)],
             'priority' => ['nullable', Rule::in(['low', 'normal', 'high'])],
             'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
+            'file_path' => ['nullable', 'string', 'max:500'],
         ]);
 
         set_time_limit(180);
         $modelId = $validated['model_id'] ?? null;
 
         try {
+            $fileContext = null;
+            if (! empty($validated['file_path'])) {
+                $fileContent = app(ProjectContextService::class)->getFileContent($validated['file_path']);
+                if ($fileContent === null) {
+                    return response()->json(['status' => 'not_found', 'message' => 'File konteks tidak ditemukan.'], 404);
+                }
+                $fileContext = [
+                    'path' => $validated['file_path'],
+                    'content' => $fileContent,
+                    'sha256' => hash('sha256', $fileContent),
+                ];
+            }
+
             [$userMessage, $assistantMessage] = $chat->send(
                 $conversation,
                 $validated['content'],
                 $validated['task_type'] ?? 'general',
                 $validated['priority'] ?? 'normal',
                 $modelId,
+                $fileContext,
             );
         } catch (Throwable $e) {
             $prefix = $modelId
