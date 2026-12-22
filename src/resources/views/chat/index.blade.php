@@ -244,6 +244,15 @@
         .ctxpanel .foot { margin-top: 8px; color: var(--muted); font-size: 12px; }
         .ctxpanel a { color: var(--primary); }
 
+
+        .file-tools { margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--side); }
+        .file-tools summary { cursor: pointer; font-size: 13px; font-weight: 600; }
+        .file-row { display: flex; gap: 8px; margin-top: 9px; }
+        .file-row input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; background: var(--input-bg); color: var(--text); }
+        .file-row button { border: 1px solid var(--border); border-radius: 7px; padding: 6px 10px; background: var(--bg); cursor: pointer; }
+        .file-editor { width: 100%; min-height: 180px; max-height: 360px; margin-top: 9px; padding: 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--input-bg); color: var(--text); font: 13px/1.5 ui-monospace, monospace; }
+        .file-status { color: var(--muted); font-size: 12px; margin-top: 6px; }
+        .file-tools button:disabled { opacity: .5; cursor: not-allowed; }
         .scrim { display: none; }
 
         @media (max-width: 800px) {
@@ -303,6 +312,20 @@
                     </label>
                 </div>
                 <div class="ctxpanel" id="ctx-panel" hidden></div>
+
+                <details class="file-tools" id="file-tools">
+                    <summary>Baca / edit file proyek</summary>
+                    <div class="file-row">
+                        <input id="file-path" type="text" placeholder="Path relatif, contoh: src/app/Services/Example.php" autocomplete="off">
+                        <button type="button" id="file-read">Baca</button>
+                    </div>
+                    <textarea id="file-content" class="file-editor" placeholder="Isi file akan tampil di sini setelah dibaca..." spellcheck="false" hidden></textarea>
+                    <div class="file-row">
+                        <button type="button" id="file-apply" disabled>Terapkan perubahan</button>
+                        <button type="button" id="file-discard" disabled>Batalkan edit</button>
+                    </div>
+                    <div class="file-status" id="file-status">File hanya dapat diubah setelah dibaca dan disetujui melalui tombol Terapkan perubahan.</div>
+                </details>
                 <div class="box">
                     <textarea id="input" rows="1" placeholder="Tulis pesan..." autofocus></textarea>
                     <select id="model" title="Model AI yang menjawab">
@@ -325,7 +348,7 @@
 <script>
 (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var state = { convs: [], current: null, messages: [], sending: false };
+    var state = { convs: [], current: null, messages: [], sending: false, fileHash: null, fileOriginal: null };
 
     /* ---------- API ---------- */
     function api(method, url, body) {
@@ -605,6 +628,66 @@
             : Promise.resolve();
         saved.then(refreshContext).catch(function (e) { showError(e.message); });
     });
+
+    function resetFileEditor() {
+        state.fileHash = null;
+        state.fileOriginal = null;
+        $('file-content').value = '';
+        $('file-content').hidden = true;
+        $('file-apply').disabled = true;
+        $('file-discard').disabled = true;
+        $('file-status').textContent = 'Belum ada file yang dibaca.';
+    }
+    $('file-read').addEventListener('click', function () {
+        var path = $('file-path').value.trim();
+        if (!path) { $('file-status').textContent = 'Masukkan path file terlebih dahulu.'; return; }
+        $('file-read').disabled = true;
+        $('file-status').textContent = 'Membaca file...';
+        api('POST', '/api/chat/files/read', { path: path }).then(function (r) {
+            state.fileHash = r.data.sha256;
+            state.fileOriginal = r.data.content;
+            $('file-content').value = r.data.content;
+            $('file-content').hidden = false;
+            $('file-apply').disabled = true;
+            $('file-discard').disabled = false;
+            $('file-status').textContent = 'File terbaca. Ubah isi jika diperlukan; perubahan harus diterapkan secara manual.';
+        }).catch(function (e) {
+            resetFileEditor();
+            $('file-status').textContent = e.message;
+        }).then(function () { $('file-read').disabled = false; });
+    });
+    $('file-content').addEventListener('input', function () {
+        $('file-apply').disabled = !state.fileHash || this.value === state.fileOriginal;
+        $('file-status').textContent = this.value === state.fileOriginal
+            ? 'Tidak ada perubahan.'
+            : 'Ada perubahan yang belum disimpan. Klik Terapkan perubahan untuk menulis file.';
+    });
+    $('file-discard').addEventListener('click', function () {
+        if (!state.fileHash) { return; }
+        $('file-content').value = state.fileOriginal;
+        $('file-apply').disabled = true;
+        $('file-status').textContent = 'Perubahan dibatalkan.';
+    });
+    $('file-apply').addEventListener('click', function () {
+        if (!state.fileHash || $('file-content').value === state.fileOriginal) { return; }
+        if (!window.confirm('Terapkan perubahan ke file ' + $('file-path').value + '?')) { return; }
+        var button = $('file-apply');
+        button.disabled = true;
+        $('file-status').textContent = 'Menerapkan perubahan...';
+        api('PUT', '/api/chat/files/apply', {
+            path: $('file-path').value.trim(),
+            content: $('file-content').value,
+            expected_sha256: state.fileHash
+        }).then(function (r) {
+            state.fileHash = r.data.sha256;
+            state.fileOriginal = $('file-content').value;
+            $('file-status').textContent = 'Perubahan berhasil diterapkan.';
+        }).catch(function (e) {
+            $('file-status').textContent = e.message;
+            button.disabled = false;
+        });
+    });
+
     $('send').addEventListener('click', send);
     $('new-chat').addEventListener('click', newChat);
     $('input').addEventListener('input', autosize);
