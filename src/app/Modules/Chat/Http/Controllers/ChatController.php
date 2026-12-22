@@ -5,6 +5,7 @@ namespace App\Modules\Chat\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Services\ChatService;
+use App\Modules\Chat\Services\ContextBuilder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -41,6 +42,26 @@ class ChatController extends Controller
     }
 
     /**
+     * GET /api/chat/context — memori yang AKAN dikirim ke model (agar pengguna bisa melihat dan mengoreksinya).
+     * Parameter: conversation_id (memakai pengaturan percakapan) atau include_personal (untuk percakapan baru).
+     */
+    public function context(Request $request, ContextBuilder $builder): JsonResponse
+    {
+        $request->validate([
+            'conversation_id' => ['nullable', 'integer', 'exists:conversations,id'],
+            'include_personal' => ['nullable', 'boolean'],
+        ]);
+
+        $conversation = $request->filled('conversation_id')
+            ? Conversation::find($request->integer('conversation_id'))
+            : null;
+
+        $include = $conversation ? null : $request->boolean('include_personal');
+
+        return response()->json(['data' => $builder->memoryContext($conversation, $include)]);
+    }
+
+    /**
      * GET /api/conversations
      */
     public function index(): JsonResponse
@@ -58,11 +79,12 @@ class ChatController extends Controller
         $validated = $request->validate([
             'title' => ['nullable', 'string', 'max:150'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            'include_personal' => ['nullable', 'boolean'],
         ]);
 
         $conversation = Conversation::create($validated);
 
-        return response()->json(['status' => 'created', 'data' => $conversation], 201);
+        return response()->json(['status' => 'created', 'data' => $conversation->fresh()], 201);
     }
 
     /**
@@ -79,7 +101,8 @@ class ChatController extends Controller
     public function update(Request $request, Conversation $conversation): JsonResponse
     {
         $validated = $request->validate([
-            'title' => ['required', 'string', 'max:150'],
+            'title' => ['sometimes', 'required', 'string', 'max:150'],
+            'include_personal' => ['sometimes', 'boolean'],
         ]);
 
         $conversation->update($validated);

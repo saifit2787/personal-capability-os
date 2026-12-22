@@ -29,7 +29,7 @@ Kode domain ada di `src/app/Modules/<Modul>/` (namespace `App\Modules\<Modul>`).
 | `AIGateway` | aktif | `ModelRouter`, `UsageTracker`, `TokenEstimator`, provider (Mock, OpenRouter, Gemini, OpenAI, OpenCode), DTO `AIRequest`/`AIResponse` |
 | `AIResourceManager` | aktif | `BudgetAllocator`, model `AIUsageLog`, `AIQuotaSnapshot` |
 | `Projects` | aktif | `ProjectController`, `ProjectTaskController`, model `Project`, `ProjectTask` |
-| `Memory` | aktif | `MemoryController` (CRUD `/api/memories`), model `Memory` |
+| `Memory` | aktif | `MemoryController` (CRUD `/api/memories`), model `Memory`; halaman `/memory` (filter kategori, cari, ubah, kunci/buka kunci, hapus; isi maks 2000 karakter) |
 | `Chat` | aktif | `ChatController`, `ChatService`, model `Conversation`/`Message`; halaman `/chat` |
 | `Assessment`, `MasterAgent`, `Workflows` | kosong | tabel `assessments` sudah ada, kode belum |
 
@@ -59,6 +59,17 @@ POST /api/ai/generate  ->  AIResourceController
 - Jika semua provider gagal, pesan user dihapus (UI mengembalikan teksnya ke kotak input) agar tidak ada dua pesan `user` berurutan.
 - **Pilih model:** UI punya dropdown model (`GET /api/chat/models`, hanya model aktif yang provider-nya punya API key). "Otomatis" = router memilih + fallback. Model tertentu (`model_id` di `POST .../messages`) = dipaksa lewat `ModelRouter::resolvePinned()`, **tanpa fallback**, dan tetap menghormati anggaran (model berbayar ditolak saat mode restricted/critical).
 - Kolom `conversations.mode` (`general`/`learning`/`coach`/`work_execution`) disiapkan untuk modul `Workflows`.
+
+## Menambah provider / model AI
+
+Provider berformat OpenAI (Groq, Cloudflare Workers AI, NVIDIA NIM, Z.AI, Cohere compat, dst.) tidak butuh class PHP baru.
+
+1. **Cek ID model yang valid** langsung ke provider: `GET {base_url}/models` dengan header `Authorization: Bearer KEY`. Jangan menebak nama model.
+2. **`.env`**: tambah `NAMA_API_KEY` dan `NAMA_MODEL` (tanpa spasi di sekitar `=`). Tambahkan juga ke `.env.example` (tanpa nilai rahasia).
+3. **`config/ai.php`**: tambah entri di `providers` dengan `'driver' => 'openai_compatible'`, `api_key`, `base_url`, `model`, `timeout`.
+4. **`database/seeders/AIProviderAndModelSeeder.php`**: tambah provider (`priority`, `type=api`) dan model (`capability_tier`: `lightweight`/`standard`/`coding`/`reasoning`, `is_free`). Model tambahan di provider yang sama = tambah blok di array `models`.
+5. Terapkan: `php artisan config:clear`, `php artisan db:seed --class=AIProviderAndModelSeeder`, lalu `docker compose restart app worker`.
+6. Model baru muncul di dropdown `/chat`. Jika API-nya bukan format OpenAI (mis. Gemini native), buat class baru di `Modules/AIGateway/Providers` dan daftarkan di `ModelRouter::makeProvider()`.
 
 ## Aturan penting
 

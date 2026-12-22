@@ -225,6 +225,25 @@
         .send:disabled { opacity: .55; cursor: progress; }
         .hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
 
+        .ctx {
+            display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+            font-size: 12.5px; color: var(--muted); margin-bottom: 8px;
+        }
+        .linkbtn { background: none; border: none; color: var(--primary); cursor: pointer; padding: 0; font-size: 12.5px; }
+        .linkbtn:hover { text-decoration: underline; }
+        .ctx label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+        .ctx input { accent-color: var(--primary); }
+        .ctxpanel {
+            border: 1px solid var(--border); border-radius: 10px; background: var(--side);
+            padding: 10px 14px; margin-bottom: 10px; font-size: 13px; max-height: 220px; overflow: auto;
+        }
+        .ctxpanel[hidden] { display: none; }
+        .ctxpanel h5 { font-size: 11.5px; color: var(--muted); margin: 8px 0 4px; text-transform: uppercase; letter-spacing: .04em; }
+        .ctxpanel h5:first-child { margin-top: 0; }
+        .ctxpanel li { margin-left: 18px; margin-bottom: 3px; }
+        .ctxpanel .foot { margin-top: 8px; color: var(--muted); font-size: 12px; }
+        .ctxpanel a { color: var(--primary); }
+
         .scrim { display: none; }
 
         @media (max-width: 800px) {
@@ -255,6 +274,7 @@
         </div>
         <div class="list" id="list"></div>
         <div class="side-foot">
+            <a href="/memory">Memori</a>
             <a href="/ai-dashboard">Dashboard AI</a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
@@ -276,6 +296,13 @@
         <div class="composer">
             <div class="composer-inner">
                 <div class="error" id="error" hidden></div>
+                <div class="ctx">
+                    <button type="button" class="linkbtn" id="ctx-btn" title="Lihat memori yang dikirim ke model">Konteks: ...</button>
+                    <label title="Jika dinyalakan, memori Personal dan Aktivitas ikut dikirim ke provider AI yang menjawab">
+                        <input type="checkbox" id="ctx-personal"> Sertakan memori personal &amp; aktivitas
+                    </label>
+                </div>
+                <div class="ctxpanel" id="ctx-panel" hidden></div>
                 <div class="box">
                     <textarea id="input" rows="1" placeholder="Tulis pesan..." autofocus></textarea>
                     <select id="model" title="Model AI yang menjawab">
@@ -441,6 +468,8 @@
         return api('GET', '/api/conversations/' + id).then(function (r) {
             state.current = r.data.id;
             state.messages = r.messages || [];
+            $('ctx-personal').checked = !!r.data.include_personal;
+            refreshContext();
             renderList(); setHeader(); renderThread();
             closeSide();
         }).catch(function (e) { showError(e.message); });
@@ -449,6 +478,8 @@
     function newChat() {
         state.current = null;
         state.messages = [];
+        $('ctx-personal').checked = false;   // privasi: default tidak menyertakan memori personal
+        refreshContext();
         hideError(); renderList(); setHeader(); renderThread(); closeSide();
         $('input').focus();
     }
@@ -476,7 +507,7 @@
 
         var ensure = state.current
             ? Promise.resolve(state.current)
-            : api('POST', '/api/conversations', {}).then(function (r) {
+            : api('POST', '/api/conversations', { include_personal: $('ctx-personal').checked }).then(function (r) {
                 state.current = r.data.id;
                 return state.current;
             });
@@ -521,10 +552,58 @@
     }
     function syncTask() { $('task').disabled = !!$('model').value; }
 
+    var CTX_LABELS = { competency: 'Kompetensi', project: 'Proyek', personal: 'Personal', activity: 'Aktivitas' };
+    var CTX_ORDER = ['competency', 'project', 'personal', 'activity'];
+
+    function refreshContext() {
+        var url = '/api/chat/context?' + (state.current
+            ? 'conversation_id=' + state.current
+            : 'include_personal=' + ($('ctx-personal').checked ? 1 : 0));
+        return api('GET', url).then(function (r) {
+            state.ctx = r.data;
+            renderCtx();
+        }).catch(function () { /* konteks gagal dimuat: abaikan, chat tetap jalan */ });
+    }
+
+    function renderCtx() {
+        var c = state.ctx;
+        var n = c ? c.items.length : 0;
+        $('ctx-btn').textContent = 'Konteks: ' + n + ' memori' + (c && c.omitted ? ' (+' + c.omitted + ' tidak muat)' : '');
+
+        var panel = $('ctx-panel');
+        if (panel.hidden || !c) { return; }
+
+        var html = '';
+        CTX_ORDER.forEach(function (k) {
+            var rows = c.items.filter(function (i) { return i.category === k; });
+            if (!rows.length) { return; }
+            html += '<h5>' + CTX_LABELS[k] + '</h5><ul>' + rows.map(function (i) {
+                return '<li>' + esc(i.content) + '</li>';
+            }).join('') + '</ul>';
+        });
+        if (!html) { html = '<div>Tidak ada memori yang dikirim. Tambahkan di halaman Memori.</div>'; }
+        html += '<div class="foot">Perkiraan ' + c.tokens + ' token dikirim ke model yang menjawab. ' +
+                '<a href="/memory">Kelola memori</a></div>';
+        panel.innerHTML = html;
+    }
+
     /* ---------- Event ---------- */
     $('model').addEventListener('change', function () {
         syncTask();
         try { window.localStorage.setItem('pcos_chat_model', $('model').value); } catch (e) { /* abaikan */ }
+    });
+
+    $('ctx-btn').addEventListener('click', function () {
+        var p = $('ctx-panel');
+        p.hidden = !p.hidden;
+        if (!p.hidden) { refreshContext(); }
+    });
+    $('ctx-personal').addEventListener('change', function () {
+        var v = this.checked;
+        var saved = state.current
+            ? api('PATCH', '/api/conversations/' + state.current, { include_personal: v })
+            : Promise.resolve();
+        saved.then(refreshContext).catch(function (e) { showError(e.message); });
     });
     $('send').addEventListener('click', send);
     $('new-chat').addEventListener('click', newChat);
@@ -550,6 +629,7 @@
 
     /* ---------- Mulai ---------- */
     loadModels();
+    refreshContext();
     renderThread();
     loadList().then(function () {
         if (state.convs.length) { openConv(state.convs[0].id); }

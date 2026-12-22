@@ -7,6 +7,7 @@ use App\Modules\AIGateway\DTO\AIRequest;
 use App\Modules\AIGateway\DTO\AIResponse;
 use App\Modules\AIGateway\Providers\GeminiProvider;
 use App\Modules\AIGateway\Providers\MockProvider;
+use App\Modules\AIGateway\Providers\OpenAICompatibleProvider;
 use App\Modules\AIGateway\Providers\OpenAIProvider;
 use App\Modules\AIGateway\Providers\OpenCodeProvider;
 use App\Modules\AIGateway\Providers\OpenRouterProvider;
@@ -219,7 +220,9 @@ class ModelRouter
             'gemini' => new GeminiProvider($config),
             'openai' => new OpenAIProvider($config),
             'opencode' => new OpenCodeProvider($config),
-            default => throw new InvalidArgumentException("Adapter v1.0 untuk [{$name}] belum tersedia."),
+            default => ($config['driver'] ?? null) === 'openai_compatible'
+                ? new OpenAICompatibleProvider($name, $config)
+                : throw new InvalidArgumentException("Adapter untuk [{$name}] belum tersedia. Pakai 'driver' => 'openai_compatible' di config/ai.php jika API-nya berformat OpenAI."),
         };
     }
 }

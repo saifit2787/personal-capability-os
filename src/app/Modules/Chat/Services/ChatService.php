@@ -18,6 +18,7 @@ class ChatService
     public function __construct(
         protected ModelRouter $router,
         protected TokenEstimator $estimator,
+        protected ContextBuilder $contextBuilder,
     ) {}
 
     /**
@@ -89,7 +90,14 @@ class ChatService
      */
     public function buildContext(Conversation $conversation): array
     {
-        $system = ['role' => 'system', 'content' => (string) config('chat.system_prompt')];
+        $memory = $this->contextBuilder->memoryContext($conversation);
+        $systemText = (string) config('chat.system_prompt');
+
+        if (! empty($memory['items'])) {
+            $systemText .= "\n\n" . $this->contextBuilder->render($memory);
+        }
+
+        $system = ['role' => 'system', 'content' => $systemText];
         $budget = (int) config('chat.max_context_tokens', 6000);
         $used = $this->estimator->estimateText($system['content']) + 4;
 

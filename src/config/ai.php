@@ -48,5 +48,26 @@ return [
             'timeout' => env('AI_TIMEOUT', 60),
         ],
 
+        /*
+        | Provider berformat OpenAI: cukup 'driver' => 'openai_compatible' + base_url.
+        | Tidak perlu class PHP baru.
+        */
+        'groq' => [
+            'driver' => 'openai_compatible',
+            'api_key' => env('GROQ_API_KEY'),
+            'base_url' => env('GROQ_BASE_URL', 'https://api.groq.com/openai/v1'),
+            'model' => env('GROQ_MODEL', 'openai/gpt-oss-120b'),
+            'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
+        'cloudflare' => [
+            'driver' => 'openai_compatible',
+            'api_key' => env('CLOUDFLARE_API_TOKEN'),
+            // URL Workers AI memuat Account ID, jadi dirakit dari .env
+            'base_url' => 'https://api.cloudflare.com/client/v4/accounts/' . env('CLOUDFLARE_ACCOUNT_ID') . '/ai/v1',
+            'model' => env('CLOUDFLARE_MODEL', '@cf/zai-org/glm-4.7-flash'),
+            'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
     ],
 ];

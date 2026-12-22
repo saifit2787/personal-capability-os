@@ -15,6 +15,11 @@ class Conversation extends Model
         'title',
         'project_id',
         'mode',
+        'include_personal',
+    ];
+
+    protected $casts = [
+        'include_personal' => 'boolean',
     ];
 
     public function messages(): HasMany

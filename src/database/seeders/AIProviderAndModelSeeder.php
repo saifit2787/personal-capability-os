@@ -80,6 +80,52 @@ class AIProviderAndModelSeeder extends Seeder
                     ],
                 ],
             ],
+            [
+                'name' => 'groq',
+                'base_url' => config('ai.providers.groq.base_url'),
+                'is_active' => true,
+                'priority' => 15, // sangat cepat
+                'type' => 'api',
+                'models' => [
+                    [
+                        'model_key' => config('ai.providers.groq.model'),
+                        'capability_tier' => 'reasoning',
+                        'input_cost' => 0,
+                        'output_cost' => 0,
+                        'is_free' => true,
+                        'is_active' => true,
+                    ],
+                    // Contoh menambah model kedua di provider yang sama: salin blok di atas,
+                    // ganti 'model_key' dengan ID model persis dari daftar model provider.
+                    [
+                        'model_key' => 'qwen/qwen3.8-27b',
+                        'capability_tier' => 'standard',
+                        'input_cost' => 0, 'output_cost' => 0, 'is_free' => true, 'is_active' => true,
+                    ],
+                    [
+                        'model_key' => 'openai/gpt-oss-20b',
+                        'capability_tier' => 'lightweight',
+                        'input_cost' => 0, 'output_cost' => 0, 'is_free' => true, 'is_active' => true,
+                    ],
+                ],
+            ],
+            [
+                'name' => 'cloudflare',
+                'base_url' => config('ai.providers.cloudflare.base_url'),
+                'is_active' => true,
+                'priority' => 25,
+                'type' => 'api',
+                'models' => [
+                    [
+                        'model_key' => config('ai.providers.cloudflare.model'),
+                        'capability_tier' => 'coding',
+                        'input_cost' => 0,
+                        'output_cost' => 0,
+                        'is_free' => true,
+                        'is_active' => true,
+                    ],
+                ],
+            ],
         ];
 
         foreach ($providers as $providerData) {

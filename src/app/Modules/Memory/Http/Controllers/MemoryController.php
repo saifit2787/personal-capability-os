@@ -33,7 +33,7 @@ class MemoryController extends Controller
     {
         $validated = $request->validate([
             'category' => ['required', Rule::in(Memory::CATEGORIES)],
-            'content' => ['required', 'string'],
+            'content' => ['required', 'string', 'max:2000'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'is_editable' => ['nullable', 'boolean'],
         ]);
@@ -53,16 +53,19 @@ class MemoryController extends Controller
 
     public function update(Request $request, Memory $memory): JsonResponse
     {
-        if (! $memory->is_editable) {
+        // Memori terkunci hanya boleh diubah status kuncinya (agar bisa dibuka lagi).
+        $lockToggleOnly = $request->has('is_editable') && count($request->except('is_editable')) === 0;
+
+        if (! $memory->is_editable && ! $lockToggleOnly) {
             return response()->json([
                 'status' => 'forbidden',
-                'message' => 'Memory ini terkunci (is_editable=false).',
+                'message' => 'Memori ini terkunci. Buka kuncinya dulu untuk mengubah.',
             ], 403);
         }
 
         $validated = $request->validate([
             'category' => ['sometimes', 'required', Rule::in(Memory::CATEGORIES)],
-            'content' => ['sometimes', 'required', 'string'],
+            'content' => ['sometimes', 'required', 'string', 'max:2000'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'is_editable' => ['nullable', 'boolean'],
         ]);

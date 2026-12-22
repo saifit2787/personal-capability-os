@@ -16,4 +16,5 @@ Route::post('/logout', [LoginController::class, 'destroy'])
     ->name('logout');
 
 Route::view('/chat', 'chat.index')->middleware('auth');
+Route::view('/memory', 'memory.index')->middleware('auth');
 Route::view('/ai-dashboard', 'ai.dashboard')->middleware('auth');

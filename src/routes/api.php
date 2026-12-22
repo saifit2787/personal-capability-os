@@ -12,6 +12,7 @@ use App\Modules\Memory\Http\Controllers\MemoryController;
 use App\Modules\Chat\Http\Controllers\ChatController;
 use App\Modules\Projects\Http\Controllers\ProjectTaskController;
 
+use App\Http\Controllers\AIBridgeController;
 
 // Route::get('/ai/summary', [AIResourceController::class, 'summary']);
 Route::get('/health', function () {
@@ -66,6 +67,14 @@ Route::middleware('pcos')->group(function () {
     Route::apiResource('memories', MemoryController::class);
 
     Route::get('/chat/models', [ChatController::class, 'models']);
+    Route::get('/chat/context', [ChatController::class, 'context']);
     Route::apiResource('conversations', ChatController::class);
     Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send']);
+});
+
+
+
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/ai/read', [AIBridgeController::class, 'readCode']);
+    Route::post('/ai/write', [AIBridgeController::class, 'writeCode']);
 });
