@@ -316,7 +316,7 @@
                 <details class="file-tools" id="file-tools">
                     <summary>Baca / edit file proyek</summary>
                     <div class="file-row">
-                        <input id="file-path" type="text" placeholder="Path relatif, contoh: src/app/Services/Example.php" autocomplete="off">
+                        <input id="file-path" type="text" placeholder="Path relatif, contoh: app/Services/Example.php" autocomplete="off">
                         <button type="button" id="file-read">Baca</button>
                     </div>
                     <textarea id="file-content" class="file-editor" placeholder="Isi file akan tampil di sini setelah dibaca..." spellcheck="false" hidden></textarea>
@@ -348,7 +348,7 @@
 <script>
 (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var state = { convs: [], current: null, messages: [], sending: false, fileHash: null, fileOriginal: null };
+    var state = { convs: [], current: null, messages: [], sending: false, fileHash: null, fileOriginal: null, filePath: null };
 
     /* ---------- API ---------- */
     function api(method, url, body) {
@@ -519,6 +519,10 @@
         if (state.sending) { return; }
         var text = $('input').value.trim();
         if (!text) { return; }
+        if (state.fileHash && $('file-content').value !== state.fileOriginal) {
+            $('file-status').textContent = 'Terapkan atau batalkan perubahan file sebelum mengirim pesan ke AI.';
+            return;
+        }
 
         hideError();
         state.sending = true;
@@ -537,6 +541,7 @@
 
         ensure.then(function (id) {
             var payload = { content: text, task_type: $('task').value };
+            if (state.filePath) { payload.file_path = state.filePath; }
             if ($('model').value) { payload.model_id = parseInt($('model').value, 10); }
             return api('POST', '/api/conversations/' + id + '/messages', payload);
         }).then(function (r) {
@@ -632,6 +637,7 @@
     function resetFileEditor() {
         state.fileHash = null;
         state.fileOriginal = null;
+        state.filePath = null;
         $('file-content').value = '';
         $('file-content').hidden = true;
         $('file-apply').disabled = true;
@@ -646,6 +652,7 @@
         api('POST', '/api/chat/files/read', { path: path }).then(function (r) {
             state.fileHash = r.data.sha256;
             state.fileOriginal = r.data.content;
+            state.filePath = r.data.path;
             $('file-content').value = r.data.content;
             $('file-content').hidden = false;
             $('file-apply').disabled = true;
@@ -681,7 +688,7 @@
         }).then(function (r) {
             state.fileHash = r.data.sha256;
             state.fileOriginal = $('file-content').value;
-            $('file-status').textContent = 'Perubahan berhasil diterapkan.';
+            $('file-status').textContent = 'Perubahan berhasil diterapkan. File ini akan disertakan pada pesan berikutnya.';
         }).catch(function (e) {
             $('file-status').textContent = e.message;
             button.disabled = false;
