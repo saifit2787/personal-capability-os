@@ -78,6 +78,4 @@ class AIBridgeCommand extends Command
 }
 Kalau mau memperbaiki bug tampilan di aplikasi Personal Capability OS kamu sendiri, pastikan library parser Markdown yang kamu pakai (misalnya marked.js atau regex buatan sendiri) mengabaikan karakter backtick yang berada di dalam string/baris kode atau mendukung escaping yang benar.
 
-Mau aku bantu perbaiki parser Markdown di aplikasi chat kamu?
-
-Ya
+tlg perbaiki masalah tsb

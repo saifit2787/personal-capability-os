@@ -163,6 +163,7 @@ class ModelRouter
 
             try {
                 $adapter = $this->makeProvider($providerName);
+                $providerTools = $adapter->supportsTools() ? $request->tools : [];
 
                 $routedRequest = new AIRequest(
                     messages: $request->messages,
@@ -172,9 +173,36 @@ class ModelRouter
                     temperature: $request->temperature,
                     maxTokens: $request->maxTokens,
                     metadata: $request->metadata,
+                    tools: $providerTools,
                 );
 
-                $response = $adapter->generate($routedRequest);
+                $messages = $routedRequest->messages;
+                $response = null;
+                for ($turn = 0; $turn < 6; $turn++) {
+                    $turnRequest = new AIRequest(
+                        messages: $messages,
+                        taskType: $routedRequest->taskType,
+                        priority: $routedRequest->priority,
+                        model: $routedRequest->model,
+                        temperature: $routedRequest->temperature,
+                        maxTokens: $routedRequest->maxTokens,
+                        metadata: $routedRequest->metadata,
+                        tools: $routedRequest->tools,
+                    );
+                    $response = $adapter->generate($turnRequest);
+                    if ($response->toolCalls === [] || $routedRequest->tools === []) break;
+                    $messages[] = $response->raw['choices'][0]['message'] ?? ['role' => 'assistant', 'content' => $response->content];
+                    foreach ($response->toolCalls as $call) {
+                        $function = $call['function'] ?? [];
+                        $arguments = json_decode($function['arguments'] ?? '{}', true);
+                        $result = app(ProjectFileTools::class)->execute((string) ($function['name'] ?? ''), is_array($arguments) ? $arguments : []);
+                        $messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'] ?? '', 'content' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+                    }
+                }
+
+                if ($response === null || $response->toolCalls !== []) {
+                    throw new InvalidArgumentException('Model melampaui batas siklus tool call.');
+                }
 
                 $this->usageTracker->recordSuccess(
                     request: $routedRequest,

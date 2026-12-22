@@ -8,6 +8,8 @@ use App\Modules\AIGateway\DTO\AIResponse;
 
 class MockProvider implements AIProviderInterface
 {
+    public function supportsTools(): bool { return false; }
+
     public function name(): string
     {
         return 'mock';

@@ -164,7 +164,9 @@
         .code { position: relative; margin: 0 0 12px; }
         .code pre {
             background: var(--code-bg); color: var(--code-text);
-            padding: 14px 16px; border-radius: 10px; overflow-x: auto; font-size: 13.5px; line-height: 1.5;
+            padding: 40px 16px 14px; border-radius: 10px; overflow-x: auto;
+            white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word;
+            font-size: 13.5px; line-height: 1.5;
         }
         .code pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
         .copy {
@@ -396,17 +398,46 @@
         }).join('');
     }
     function md(text) {
-        var out = '';
-        String(text).split('```').forEach(function (part, i) {
-            if (i % 2 === 1) {
-                var nl = part.indexOf('\n');
-                var code = nl > -1 ? part.slice(nl + 1) : part;
-                out += '<div class="code"><button type="button" class="copy">Salin</button><pre><code>' +
-                       esc(code.replace(/\n$/, '')) + '</code></pre></div>';
-            } else {
-                out += paragraphs(esc(part));
+        var lines = String(text).replace(/\r\n?/g, '\n').split('\n');
+        var out = '', prose = [], code = [], fenceLength = 0;
+
+        function flushProse() {
+            if (prose.length) { out += paragraphs(esc(prose.join('\n'))); prose = []; }
+        }
+        function renderCode() {
+            var source = code.join('\n');
+            out += '<div class="code"><button type="button" class="copy">Salin</button><pre><code>' +
+                   esc(source) + '</code></pre></div>';
+            code = [];
+        }
+
+        lines.forEach(function (line) {
+            var open = line.match(/^ {0,3}(`{3,})([^`]*)$/);
+            if (!fenceLength && open) {
+                flushProse();
+                fenceLength = open[1].length;
+                return;
             }
+
+            if (fenceLength) {
+                var close = line.match(/^ {0,3}(`{3,})\s*$/);
+                if (close && close[1].length >= fenceLength) {
+                    renderCode();
+                    fenceLength = 0;
+                } else {
+                    code.push(line);
+                }
+                return;
+            }
+
+            prose.push(line);
         });
+
+        if (fenceLength) {
+            // Fence yang tidak ditutup tetap ditampilkan sebagai kode hingga akhir pesan.
+            renderCode();
+        }
+        flushProse();
         return out;
     }
 

@@ -19,6 +19,8 @@ class GeminiProvider implements AIProviderInterface
         return 'gemini';
     }
 
+    public function supportsTools(): bool { return false; }
+
     public function generate(AIRequest $request): AIResponse
     {
         $apiKey = $this->config['api_key'] ?? null;

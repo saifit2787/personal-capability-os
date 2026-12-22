@@ -19,6 +19,8 @@ class OpenAIProvider implements AIProviderInterface
         return 'openai';
     }
 
+    public function supportsTools(): bool { return true; }
+
     public function generate(AIRequest $request): AIResponse
     {
         $apiKey = $this->config['api_key'] ?? null;
@@ -35,6 +37,11 @@ class OpenAIProvider implements AIProviderInterface
             'model' => $model,
             'messages' => $request->messages,
         ];
+
+        if ($request->tools !== []) {
+            $payload['tools'] = $request->tools;
+            $payload['tool_choice'] = 'auto';
+        }
 
         if ($request->temperature !== null) {
             $payload['temperature'] = $request->temperature;
@@ -74,6 +81,7 @@ class OpenAIProvider implements AIProviderInterface
             completionTokens: (int) ($usage['completion_tokens'] ?? 0),
             latencyMs: $latencyMs,
             raw: $data,
+            toolCalls: $data['choices'][0]['message']['tool_calls'] ?? [],
         );
     }
 }

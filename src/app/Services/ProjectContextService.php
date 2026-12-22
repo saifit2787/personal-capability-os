@@ -26,6 +26,65 @@ class ProjectContextService
         'id_ed25519',
     ];
 
+    public function listDirectory(string $relativePath = ''): array
+    {
+        $path = trim(str_replace('\\', '/', $relativePath), '/');
+        if ($path !== '') {
+            $this->validateRelativePath($path);
+        }
+        $directory = realpath(base_path($path));
+        $base = realpath(base_path());
+        if ($directory === false || !is_dir($directory) || !str_starts_with($directory, rtrim($base, DIRECTORY_SEPARATOR))) {
+            throw new InvalidArgumentException('Direktori proyek tidak ditemukan atau tidak valid.');
+        }
+        $items = [];
+        foreach (scandir($directory) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') continue;
+            $relative = trim(($path ? $path . '/' : '') . $entry, '/');
+            try {
+                if (is_dir(base_path($relative))) {
+                    $this->validateRelativePath($relative . '/placeholder');
+                    $items[] = ['path' => $relative, 'type' => 'directory'];
+                } elseif ($this->getFileContent($relative) !== null) {
+                    $items[] = ['path' => $relative, 'type' => 'file'];
+                }
+            } catch (InvalidArgumentException | RuntimeException) {}
+            if (count($items) >= 200) break;
+        }
+        return $items;
+    }
+
+    public function searchFiles(string $query, string $directory = ''): array
+    {
+        if (trim($query) === '') throw new InvalidArgumentException('Kata pencarian wajib diisi.');
+        $results = [];
+        foreach ($this->listDirectory($directory) as $item) {
+            if ($item['type'] === 'directory') {
+                foreach ($this->searchFilesInDirectory($query, $item['path'], 200 - count($results)) as $match) $results[] = $match;
+            } else {
+                $content = $this->getFileContent($item['path']);
+                if ($content !== null && stripos($content, $query) !== false) $results[] = $item['path'];
+            }
+            if (count($results) >= 200) break;
+        }
+        return $results;
+    }
+
+    private function searchFilesInDirectory(string $query, string $directory, int $remaining): array
+    {
+        if ($remaining <= 0) return [];
+        $results = [];
+        foreach ($this->listDirectory($directory) as $item) {
+            if ($item['type'] === 'directory') $results = array_merge($results, $this->searchFilesInDirectory($query, $item['path'], $remaining - count($results)));
+            else {
+                $content = $this->getFileContent($item['path']);
+                if ($content !== null && stripos($content, $query) !== false) $results[] = $item['path'];
+            }
+            if (count($results) >= $remaining) break;
+        }
+        return $results;
+    }
+
     public function getFileContent(string $relativePath): ?string
     {
         $fullPath = $this->resolveExistingFile($relativePath);
@@ -65,6 +124,26 @@ class ProjectContextService
     {
         $path = str_replace('\\', '/', trim($relativePath));
 
+        $this->validateRelativePath($path);
+
+        $baseDirectory = realpath(base_path());
+        $fullPath = realpath(base_path($path));
+
+        if ($baseDirectory === false || $fullPath === false || !is_file($fullPath)) {
+            return null;
+        }
+
+        $prefix = rtrim($baseDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
+        if (!str_starts_with($fullPath, $prefix)) {
+            throw new InvalidArgumentException('Path berada di luar direktori proyek.');
+        }
+
+        return $fullPath;
+    }
+
+    private function validateRelativePath(string $path): void
+    {
+
         if (
             $path === ''
             || str_contains($path, "\0")
@@ -94,18 +173,5 @@ class ProjectContextService
             }
         }
 
-        $baseDirectory = realpath(base_path());
-        $fullPath = realpath(base_path($path));
-
-        if ($baseDirectory === false || $fullPath === false || !is_file($fullPath)) {
-            return null;
-        }
-
-        $prefix = rtrim($baseDirectory, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-        if (!str_starts_with($fullPath, $prefix)) {
-            throw new InvalidArgumentException('Path berada di luar direktori proyek.');
-        }
-
-        return $fullPath;
     }
 }

@@ -15,5 +15,6 @@ readonly class AIResponse
         public int $completionTokens = 0,
         public int $latencyMs = 0,
         public array $raw = [],
+        public array $toolCalls = [],
     ) {}
 }

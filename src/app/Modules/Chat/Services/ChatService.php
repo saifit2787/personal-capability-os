@@ -53,6 +53,7 @@ class ChatService
                     'conversation_id' => $conversation->id,
                     'pin_model_id' => $modelId, // null = otomatis (router memilih + fallback)
                 ]),
+                tools: app(\App\Modules\AIGateway\Services\ProjectFileTools::class)->definitions(),
             ));
 
             if (trim($response->content) === '') {

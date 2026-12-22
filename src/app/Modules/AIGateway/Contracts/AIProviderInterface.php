@@ -9,5 +9,7 @@ interface AIProviderInterface
 {
     public function generate(AIRequest $request): AIResponse;
 
+    public function supportsTools(): bool;
+
     public function name(): string;
 }

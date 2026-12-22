@@ -12,5 +12,6 @@ readonly class AIRequest
         public ?float $temperature = null,
         public ?int $maxTokens = null,
         public array $metadata = [],
+        public array $tools = [],
     ) {}
 }

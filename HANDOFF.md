@@ -45,3 +45,30 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 3. Modul `Assessment` (tabel `assessments`: skor + level kemandirian).
 4. `MasterAgent` dan `Workflows`.
 5. ~~Rapikan duplikasi validasi `generate` / `generateAsync` (FormRequest `App\Http\Requests\GenerateAIRequest`).~~ [DONE]
+
+## 6. Progres Sesi Terbaru (2026-12-22)
+
+### Tool calling dan akses file proyek
+- `AIRequest` membawa definisi tools dan `AIResponse` membawa tool calls. `AIProviderInterface` menambahkan `supportsTools()`; OpenAI, OpenRouter, dan OpenAI-compatible mendukung tools. Gemini, OpenCode, dan Mock belum mendukungnya.
+- `ModelRouter` menjalankan siklus tool call sampai jawaban akhir, dengan batas 6 putaran. Tool definitions dan executor ada di `src/app/Modules/AIGateway/Services/ProjectFileTools.php`.
+- Chat menawarkan `read_project_file`, `search_project_files`, `list_project_directory`, dan `apply_project_edit`. Operasi baca memakai batasan path/file dari `ProjectContextService`.
+- `apply_project_edit` saat ini hanya mengembalikan usulan (path, konten, hash) dan status `approval_required`; tool tidak menulis file otomatis. Alur UI untuk meninjau/menerapkan usulan AI belum dihubungkan.
+- Belum ada test otomatis tool calling. Pemeriksaan PHP lint untuk file gateway yang diubah dan `git diff --check` pernah lolos.
+
+### Perbaikan runtime dan database
+- Container app sebelumnya gagal menulis `storage/logs/laravel.log` karena mode file `0644`; mode file aktif diubah menjadi `0666` agar proses PHP-FPM `www-data` dapat menulis. Perubahan ini dilakukan pada bind mount yang aktif, belum dibuat permanen lewat bootstrap/entrypoint, sehingga perlu dipastikan setelah container atau host restart.
+- Migrasi `2026_12_22_100000_add_include_personal_to_conversations` awalnya Pending, lalu diterapkan ke database aktif. Kolom `include_personal` kini berstatus migrasi Ran.
+- OpenCode mengembalikan HTTP 400 `Model is unavailable` pada satu percobaan. Ini menunjukkan model upstream tidak tersedia saat itu; gunakan Otomatis atau provider/model lain untuk percobaan berikutnya.
+
+### Renderer Markdown chat
+- `src/resources/views/chat/index.blade.php`: parser blok kode sekarang mengenali fence pada awal baris, mencocokkan panjang fence penutup, dan mempertahankan fence yang tidak tertutup sampai akhir pesan. Backtick di tengah baris tidak lagi memecah blok kode.
+- Blok kode memakai wrapping supaya baris panjang terlihat, dan ruang atas ditambah supaya tombol Salin tidak menimpa isi kode. `git diff --check` lolos setelah perubahan ini; verifikasi visual browser belum dilakukan.
+- Kode yang model keluarkan satu baris tetap bisa tampak satu baris secara sumber; CSS kini membungkus teks panjang secara visual. Untuk menguji baris baru, gunakan prompt dengan fence Markdown dan isi kode pada beberapa baris terpisah.
+
+### Langkah lanjutan yang disarankan
+1. Reload `/chat` dengan hard refresh dan verifikasi blok kode panjang, tombol Salin, serta input jawaban multi-baris di browser.
+2. Tambahkan test untuk parser Markdown: fence tiga/empat backtick, backtick literal di dalam kode/teks, fence tidak tertutup, dan escaping HTML.
+3. Tambahkan test provider/router untuk tool call bertingkat, tool tidak dikenal/argumen invalid, batas 6 putaran, serta provider yang `supportsTools() === false`.
+4. Selesaikan alur persetujuan `apply_project_edit`: tampilkan usulan dari AI dan terapkan hanya lewat endpoint existing yang memeriksa `expected_sha256` setelah pengguna menyetujui.
+5. Buat izin log permanen untuk Docker Desktop/Windows, lalu restart container dan pastikan PHP-FPM tetap dapat menulis log; hindari mengandalkan `chmod` manual saja.
+6. Coba ulang provider OpenCode setelah memilih model upstream yang aktif; jangan gunakan OpenCode untuk menguji tool calling sampai dukungannya tersedia.
