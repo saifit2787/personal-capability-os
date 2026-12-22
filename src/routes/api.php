@@ -71,6 +71,8 @@ Route::middleware('pcos')->group(function () {
     Route::post('/chat/files/read', [ChatController::class, 'readFile']);
     Route::put('/chat/files/apply', [ChatController::class, 'applyFile']);
     Route::apiResource('conversations', ChatController::class);
+    Route::post('/conversations/{conversation}/share', [ChatController::class, 'share']);
+    Route::delete('/conversations/{conversation}/share', [ChatController::class, 'unshare']);
     Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send']);
 });
 

@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Auth\LoginController;
+use App\Modules\Chat\Http\Controllers\ChatController;
 use Illuminate\Support\Facades\Route;
 
 // Halaman awal = login (jika sudah login, middleware guest mengarahkan ke dashboard)
@@ -16,5 +17,6 @@ Route::post('/logout', [LoginController::class, 'destroy'])
     ->name('logout');
 
 Route::view('/chat', 'chat.index')->middleware('auth');
+Route::get('/shared/{token}', [ChatController::class, 'shared'])->name('chat.shared');
 Route::view('/memory', 'memory.index')->middleware('auth');
 Route::view('/ai-dashboard', 'ai.dashboard')->middleware('auth');

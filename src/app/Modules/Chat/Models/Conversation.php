@@ -16,6 +16,7 @@ class Conversation extends Model
         'project_id',
         'mode',
         'include_personal',
+        'share_token',
     ];
 
     protected $casts = [

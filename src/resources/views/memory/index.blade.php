@@ -182,7 +182,7 @@
     </div>
     <p class="sub">Catatan tentang dirimu, kemampuanmu, dan proyekmu. Kamu yang mengendalikannya: semua bisa diubah, dikunci, atau dihapus kapan saja.</p>
 
-    <div class="info" id="info">Catatan: memori ini belum otomatis dipakai oleh chat. Fitur penyisipan ke chat dikerjakan di langkah berikutnya.</div>
+    <div class="info" id="info">Yang ikut ke chat: memori <b>Kompetensi</b> selalu ikut; memori <b>Proyek</b> ikut jika percakapan terhubung ke proyek itu; <b>Personal</b> dan <b>Aktivitas</b> hanya jika kamu menyalakannya per percakapan. Semua dikirim ke provider AI yang menjawab (termasuk yang gratis), jadi jangan menulis data rahasia di sini.</div>
     <div class="error" id="error" hidden></div>
 
     <div class="tools">
@@ -205,7 +205,7 @@
         { k: 'activity',   l: 'Aktivitas',  d: 'Apa yang baru kamu kerjakan atau pelajari.' }
     ];
     var MAX = 2000;
-    var state = { items: [], filter: 'all', q: '', editing: null, adding: false, busy: false };
+    var state = { items: [], projects: [], filter: 'all', q: '', editing: null, adding: false, busy: false };
 
     /* ---------- Util ---------- */
     function esc(s) {
@@ -221,6 +221,15 @@
         if (!s) { return ''; }
         var d = new Date(s);
         return isNaN(d) ? '' : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+    }
+    function projectName(id) {
+        var p = state.projects.filter(function (x) { return String(x.id) === String(id); })[0];
+        return p ? p.title : 'Proyek #' + id;
+    }
+    function projectOptions(selected) {
+        return '<option value="">Tanpa proyek (umum)</option>' + state.projects.map(function (p) {
+            return '<option value="' + p.id + '"' + (String(p.id) === String(selected) ? ' selected' : '') + '>' + esc(p.title) + '</option>';
+        }).join('');
     }
     function api(method, url, body) {
         return fetch(url, {
@@ -271,6 +280,7 @@
         return '<div class="form" data-form="' + (isNew ? 'new' : m.id) + '">' +
                '<select data-f="category">' + opts + '</select>' +
                '<div class="hintcat" data-f="hint">' + esc(cur ? cur.d : '') + '</div>' +
+               '<select data-f="project_id" title="Proyek terkait" style="' + (cat === 'project' ? '' : 'display:none;') + '">' + projectOptions(m ? m.project_id : null) + '</select>' +
                '<textarea data-f="content" maxlength="' + MAX + '" placeholder="Tulis satu catatan singkat dan jelas...">' + esc(m ? m.content : '') + '</textarea>' +
                '<div class="row">' +
                '<button type="button" class="btn primary sm" data-act="save">Simpan</button>' +
@@ -306,6 +316,7 @@
             var locked = !m.is_editable;
             return '<div class="card' + (locked ? ' locked' : '') + '" data-id="' + m.id + '">' +
                    '<div class="card-top"><span class="badge ' + esc(m.category) + '">' + esc(catLabel(m.category)) + '</span>' +
+                   (m.project_id ? '<span class="lock">&#128193; ' + esc(projectName(m.project_id)) + '</span>' : '') +
                    (locked ? '<span class="lock" title="Terkunci">&#128274; terkunci</span>' : '') +
                    '<span class="date">' + esc(fmtDate(m.updated_at)) + '</span></div>' +
                    '<div class="content">' + esc(m.content) + '</div>' +
@@ -330,16 +341,24 @@
 
     /* ---------- Aksi ---------- */
     function load() {
-        return api('GET', '/api/memories').then(function (r) {
-            state.items = r.data || [];
+        return Promise.all([
+            api('GET', '/api/memories'),
+            api('GET', '/api/projects').catch(function () { return { data: [] }; })
+        ]).then(function (rs) {
+            state.items = rs[0].data || [];
+            state.projects = rs[1].data || [];
             renderAll();
         }).catch(function (e) { showError(e.message); });
     }
 
     function readForm(root) {
+        var cat = root.querySelector('[data-f="category"]').value;
+        var pid = root.querySelector('[data-f="project_id"]').value;
         return {
-            category: root.querySelector('[data-f="category"]').value,
-            content: root.querySelector('[data-f="content"]').value.trim()
+            category: cat,
+            content: root.querySelector('[data-f="content"]').value.trim(),
+            // hanya memori kategori Proyek yang boleh terhubung ke proyek
+            project_id: (cat === 'project' && pid) ? parseInt(pid, 10) : null
         };
     }
 
@@ -418,6 +437,7 @@
         } else if (f === 'category') {
             var c = CATS.filter(function (x) { return x.k === e.target.value; })[0];
             form.querySelector('[data-f="hint"]').textContent = c ? c.d : '';
+            form.querySelector('[data-f="project_id"]').style.display = e.target.value === 'project' ? '' : 'none';
         }
     }
     $('list').addEventListener('input', formInput);

@@ -72,3 +72,15 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 4. Selesaikan alur persetujuan `apply_project_edit`: tampilkan usulan dari AI dan terapkan hanya lewat endpoint existing yang memeriksa `expected_sha256` setelah pengguna menyetujui.
 5. Buat izin log permanen untuk Docker Desktop/Windows, lalu restart container dan pastikan PHP-FPM tetap dapat menulis log; hindari mengandalkan `chmod` manual saja.
 6. Coba ulang provider OpenCode setelah memilih model upstream yang aktif; jangan gunakan OpenCode untuk menguji tool calling sampai dukungannya tersedia.
+
+## 7. Konteks Proyek di Chat (2026-12-22)
+- Sidebar `/chat` sekarang memuat pemilih proyek untuk chat baru dan tombol buat proyek sederhana (nama + tujuan). Percakapan baru disimpan dengan `project_id`; percakapan lama tetap membawa proyek yang sudah terhubung.
+- Proyek terpilih bisa diedit (nama/tujuan) atau dihapus dari kontrol sidebar. Menghapus proyek membiarkan percakapan tetap tersimpan; foreign key mengosongkan `project_id` pada percakapan terkait.
+- Sidebar chat dikelompokkan menjadi bagian Proyek (masing-masing proyek dan chat di dalamnya) serta bagian Chat umum. Tiap chat memiliki aksi rename dan share; share membuat tautan token acak baca-saja, dan pemilik dapat mencabut tautannya.
+- Migrasi `2026_12_22_120000_add_share_token_to_conversations` sudah diterapkan ke database aktif. Halaman `/shared/{token}` bersifat publik hanya jika token valid; isi ditampilkan sebagai teks escaped/read-only.
+- Header dan daftar percakapan menampilkan nama proyek. Endpoint konteks menerima `project_id` untuk preview memori proyek sebelum percakapan dibuat. `PATCH /api/conversations/{id}` juga menerima `project_id` untuk pengaitan eksplisit lewat API.
+- `ChatService::buildContext()` menambahkan nama/tujuan/status/tanggal target dan maksimal 12 tugas terbaru proyek. Ia juga membawa maksimal 16 pesan terbaru dari paling banyak 5 percakapan lain dalam proyek (dibatasi anggaran 1400 token), dengan label sebagai konteks historis yang tidak tepercaya.
+- Ini membuat chat baru dalam proyek melanjutkan konteks kerja terdahulu; konteks tetap berasal dari data proyek, memori proyek yang ada, dan pesan percakapan historis. Belum ada ringkasan proyek yang dikurasi/diedit terpisah seperti project instructions.
+- PHP lint untuk `ChatController.php` dan `ChatService.php` serta `git diff --check` lolos. Verifikasi browser dan test otomatis belum dilakukan.
+- Query kesinambungan riwayat proyek memakai `pluck()` ID percakapan lalu `whereIn` daftar ID; jangan gunakan subquery `IN` yang mengandung `LIMIT`, karena versi MariaDB aktif menolaknya.
+- Lanjutan: verifikasi create/select project dan kesinambungan lintas chat di browser; uji batas token serta proyek tanpa riwayat; pertimbangkan UI instruksi proyek/ringkasan tetap dan grouping/filter chat per proyek.

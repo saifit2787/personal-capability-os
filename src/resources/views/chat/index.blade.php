@@ -89,7 +89,19 @@
             transition: background .15s, border-color .15s;
         }
         .new-btn:hover { background: var(--hover); }
+        .project-picker { width: 100%; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); font-size: 13px; }
+        .project-new { width: 100%; margin-bottom: 8px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; cursor: pointer; font-size: 13px; }
+        .project-new:hover { background: var(--hover); color: var(--text); }
+        .project-actions { display: flex; gap: 6px; margin: -3px 0 8px; }
+        .project-actions button { flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--muted); cursor: pointer; font-size: 12px; }
+        .project-actions button:disabled { opacity: .45; cursor: default; }
+        .project-actions button:not(:disabled):hover { color: var(--text); background: var(--hover); }
         .list { flex: 1; overflow-y: auto; padding: 6px 8px; }
+        .group { margin: 4px 0 10px; }
+        .group-title { padding: 7px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+        .group-title.project { display: flex; justify-content: space-between; align-items: center; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); }
+        .group-title.project button { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; }
+        .group-title.project button:hover { color: var(--primary); }
         .item {
             display: flex; align-items: center; gap: 6px;
             padding: 9px 10px; border-radius: 9px; cursor: pointer;
@@ -98,12 +110,11 @@
         .item:hover { background: var(--hover); }
         .item.active { background: var(--hover); font-weight: 600; }
         .item .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .item .del {
-            display: none; border: none; background: transparent; cursor: pointer;
-            color: var(--muted); width: 24px; height: 24px; border-radius: 6px; font-size: 16px; line-height: 1;
-        }
-        .item:hover .del, .item.active .del { display: block; }
-        .item .del:hover { color: var(--danger); background: var(--hover); }
+        .item-actions { display: none; align-items: center; gap: 1px; }
+        .item:hover .item-actions, .item.active .item-actions { display: flex; }
+        .item-actions button { border: 0; background: transparent; cursor: pointer; color: var(--muted); width: 23px; height: 24px; border-radius: 5px; font-size: 13px; line-height: 1; }
+        .item-actions button:hover { color: var(--text); background: var(--hover); }
+        .item-actions .delete:hover { color: var(--danger); }
         .empty-list { color: var(--muted); font-size: 13px; padding: 12px 10px; }
         .side-foot {
             padding: 10px 14px; border-top: 1px solid var(--border);
@@ -281,6 +292,14 @@
                 <span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 18v-5M12 18V9M18 18V5"/></svg></span>
                 <span>Personal Capability OS</span>
             </div>
+            <select class="project-picker" id="project-picker" aria-label="Proyek untuk percakapan baru">
+                <option value="">Chat umum (tanpa proyek)</option>
+            </select>
+            <div class="project-actions">
+                <button type="button" id="project-edit" disabled>Edit proyek</button>
+                <button type="button" id="project-delete" disabled>Hapus proyek</button>
+            </div>
+            <button type="button" class="project-new" id="project-new">+ Buat proyek</button>
             <button type="button" class="new-btn" id="new-chat">+ Percakapan baru</button>
         </div>
         <div class="list" id="list"></div>
@@ -350,7 +369,7 @@
 <script>
 (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var state = { convs: [], current: null, messages: [], sending: false, fileHash: null, fileOriginal: null, filePath: null };
+    var state = { convs: [], projects: [], projectId: null, current: null, messages: [], sending: false, fileHash: null, fileOriginal: null, filePath: null };
 
     /* ---------- API ---------- */
     function api(method, url, body) {
@@ -452,12 +471,29 @@
 
     function renderList() {
         var el = $('list');
-        if (!state.convs.length) { el.innerHTML = '<div class="empty-list">Belum ada percakapan.</div>'; return; }
-        el.innerHTML = state.convs.map(function (c) {
+        function item(c) {
             return '<div class="item' + (c.id === state.current ? ' active' : '') + '" data-id="' + c.id + '">' +
-                   '<span class="t">' + esc(c.title || 'Percakapan baru') + '</span>' +
-                   '<button type="button" class="del" data-del="' + c.id + '" title="Hapus">&times;</button></div>';
-        }).join('');
+                '<span class="t">' + esc(c.title || 'Percakapan baru') + '</span>' +
+                '<span class="item-actions">' +
+                    '<button type="button" data-rename="' + c.id + '" title="Ubah nama" aria-label="Ubah nama">✎</button>' +
+                    '<button type="button" data-share="' + c.id + '" title="Salin tautan berbagi" aria-label="Bagikan">↗</button>' +
+                    (c.is_shared ? '<button type="button" data-unshare="' + c.id + '" title="Cabut tautan berbagi" aria-label="Cabut tautan">⊘</button>' : '') +
+                    '<button type="button" class="delete" data-del="' + c.id + '" title="Hapus chat" aria-label="Hapus chat">×</button>' +
+                '</span></div>';
+        }
+        var html = '<div class="group"><div class="group-title">Proyek</div>';
+        state.projects.forEach(function (project) {
+            var chats = state.convs.filter(function (c) { return String(c.project_id) === String(project.id); });
+            html += '<section class="group"><div class="group-title project"><button type="button" data-project="' + project.id + '">▾ ' + esc(project.title) + '</button></div>';
+            html += chats.length ? chats.map(item).join('') : '<div class="empty-list">Belum ada chat</div>';
+            html += '</section>';
+        });
+        if (!state.projects.length) html += '<div class="empty-list">Belum ada proyek.</div>';
+        html += '</div><div class="group"><div class="group-title">Chat</div>';
+        var generalChats = state.convs.filter(function (c) { return !c.project_id; });
+        html += generalChats.length ? generalChats.map(item).join('') : '<div class="empty-list">Belum ada chat umum.</div>';
+        html += '</div>';
+        el.innerHTML = html;
     }
 
     function renderThread() {
@@ -490,7 +526,9 @@
 
     function setHeader() {
         var c = state.convs.filter(function (x) { return x.id === state.current; })[0];
-        $('title').textContent = (c && c.title) ? c.title : 'Percakapan baru';
+        var projectId = c ? c.project_id : state.projectId;
+        var project = state.projects.filter(function (p) { return String(p.id) === String(projectId); })[0];
+        $('title').textContent = ((c && c.title) ? c.title : 'Percakapan baru') + (project ? ' \u00b7 ' + project.title : '');
         var lastAi = null;
         state.messages.forEach(function (m) { if (m.role === 'assistant') { lastAi = m; } });
         $('chip').textContent = lastAi ? ('Model terakhir: ' + (lastAi.provider_name || '?') + ' \u00b7 ' + (lastAi.model_key || '?')) : '';
@@ -508,6 +546,11 @@
         t.style.height = Math.min(t.scrollHeight, 200) + 'px';
     }
     function closeSide() { $('side').classList.remove('open'); $('scrim').classList.remove('show'); }
+    function syncProjectActions() {
+        var hasProject = state.projects.some(function (p) { return String(p.id) === String(state.projectId); });
+        $('project-edit').disabled = !hasProject;
+        $('project-delete').disabled = !hasProject;
+    }
 
     /* ---------- Aksi ---------- */
     function loadList() {
@@ -518,10 +561,26 @@
         });
     }
 
+    function loadProjects() {
+        return api('GET', '/api/projects').then(function (r) {
+            state.projects = r.data || [];
+            $('project-picker').innerHTML = '<option value="">Chat umum (tanpa proyek)</option>' + state.projects.map(function (p) {
+                return '<option value="' + p.id + '">' + esc(p.title) + '</option>';
+            }).join('');
+            $('project-picker').value = state.projectId || '';
+            syncProjectActions();
+            renderList();
+            setHeader();
+        }).catch(function () { /* proyek gagal dimuat: chat umum tetap dapat digunakan */ });
+    }
+
     function openConv(id) {
         return api('GET', '/api/conversations/' + id).then(function (r) {
             state.current = r.data.id;
             state.messages = r.messages || [];
+            state.projectId = r.data.project_id ? String(r.data.project_id) : null;
+            $('project-picker').value = state.projectId || '';
+            syncProjectActions();
             $('ctx-personal').checked = !!r.data.include_personal;
             refreshContext();
             renderList(); setHeader(); renderThread();
@@ -546,6 +605,40 @@
         }).catch(function (e) { showError(e.message); });
     }
 
+    function renameConv(id) {
+        var conversation = state.convs.filter(function (c) { return c.id === id; })[0];
+        if (!conversation) return;
+        var title = window.prompt('Nama chat:', conversation.title || 'Percakapan baru');
+        if (!title || !title.trim()) return;
+        api('PATCH', '/api/conversations/' + id, { title: title.trim() }).then(function (r) {
+            conversation.title = r.data.title;
+            renderList(); setHeader();
+        }).catch(function (e) { showError(e.message); });
+    }
+
+    function shareConv(id) {
+        api('POST', '/api/conversations/' + id + '/share', {}).then(function (r) {
+            var conversation = state.convs.filter(function (c) { return c.id === id; })[0];
+            if (conversation) conversation.is_shared = true;
+            renderList();
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(r.url).then(function () { window.alert('Tautan chat disalin:\n' + r.url); })
+                    .catch(function () { window.prompt('Salin tautan ini:', r.url); });
+            } else {
+                window.prompt('Salin tautan ini:', r.url);
+            }
+        }).catch(function (e) { showError(e.message); });
+    }
+
+    function unshareConv(id) {
+        if (!window.confirm('Cabut tautan publik chat ini?')) return;
+        api('DELETE', '/api/conversations/' + id + '/share').then(function () {
+            var conversation = state.convs.filter(function (c) { return c.id === id; })[0];
+            if (conversation) conversation.is_shared = false;
+            renderList();
+        }).catch(function (e) { showError(e.message); });
+    }
+
     function send() {
         if (state.sending) { return; }
         var text = $('input').value.trim();
@@ -565,7 +658,7 @@
 
         var ensure = state.current
             ? Promise.resolve(state.current)
-            : api('POST', '/api/conversations', { include_personal: $('ctx-personal').checked }).then(function (r) {
+            : api('POST', '/api/conversations', { include_personal: $('ctx-personal').checked, project_id: state.projectId || null }).then(function (r) {
                 state.current = r.data.id;
                 return state.current;
             });
@@ -617,7 +710,7 @@
     function refreshContext() {
         var url = '/api/chat/context?' + (state.current
             ? 'conversation_id=' + state.current
-            : 'include_personal=' + ($('ctx-personal').checked ? 1 : 0));
+            : 'include_personal=' + ($('ctx-personal').checked ? 1 : 0) + (state.projectId ? '&project_id=' + encodeURIComponent(state.projectId) : ''));
         return api('GET', url).then(function (r) {
             state.ctx = r.data;
             renderCtx();
@@ -651,6 +744,42 @@
         syncTask();
         try { window.localStorage.setItem('pcos_chat_model', $('model').value); } catch (e) { /* abaikan */ }
     });
+    $('project-picker').addEventListener('change', function () {
+        state.projectId = this.value || null;
+        syncProjectActions();
+        newChat();
+    });
+    $('project-new').addEventListener('click', function () {
+        var title = window.prompt('Nama proyek:');
+        if (!title || !title.trim()) return;
+        var goal = window.prompt('Tujuan proyek (opsional):') || '';
+        api('POST', '/api/projects', { title: title.trim(), goal: goal.trim(), status: 'active' }).then(function (r) {
+            return loadProjects().then(function () {
+                state.projectId = String(r.data.id);
+                $('project-picker').value = state.projectId;
+                syncProjectActions();
+                newChat();
+            });
+        }).catch(function (e) { showError(e.message); });
+    });
+    $('project-edit').addEventListener('click', function () {
+        var project = state.projects.filter(function (p) { return String(p.id) === String(state.projectId); })[0];
+        if (!project) return;
+        var title = window.prompt('Nama proyek:', project.title);
+        if (!title || !title.trim()) return;
+        var goal = window.prompt('Tujuan proyek:', project.goal || '') || '';
+        api('PATCH', '/api/projects/' + project.id, { title: title.trim(), goal: goal.trim() }).then(function () {
+            return loadProjects().then(function () { setHeader(); renderList(); });
+        }).catch(function (e) { showError(e.message); });
+    });
+    $('project-delete').addEventListener('click', function () {
+        var project = state.projects.filter(function (p) { return String(p.id) === String(state.projectId); })[0];
+        if (!project || !window.confirm('Hapus proyek “' + project.title + '”? Percakapan tetap disimpan sebagai chat umum.')) return;
+        api('DELETE', '/api/projects/' + project.id).then(function () {
+            state.projectId = null;
+            return loadProjects().then(function () { newChat(); return loadList(); });
+        }).catch(function (e) { showError(e.message); });
+    });
 
     $('ctx-btn').addEventListener('click', function () {
         var p = $('ctx-panel');
@@ -664,6 +793,7 @@
             : Promise.resolve();
         saved.then(refreshContext).catch(function (e) { showError(e.message); });
     });
+    $('new-chat').addEventListener('click', newChat);
 
     function resetFileEditor() {
         state.fileHash = null;
@@ -733,8 +863,20 @@
         if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     });
     $('list').addEventListener('click', function (e) {
+        var rename = e.target.closest('[data-rename]');
+        if (rename) { e.stopPropagation(); renameConv(parseInt(rename.getAttribute('data-rename'), 10)); return; }
+        var share = e.target.closest('[data-share]');
+        if (share) { e.stopPropagation(); shareConv(parseInt(share.getAttribute('data-share'), 10)); return; }
+        var unshare = e.target.closest('[data-unshare]');
+        if (unshare) { e.stopPropagation(); unshareConv(parseInt(unshare.getAttribute('data-unshare'), 10)); return; }
         var del = e.target.closest('[data-del]');
         if (del) { e.stopPropagation(); removeConv(parseInt(del.getAttribute('data-del'), 10)); return; }
+        var project = e.target.closest('[data-project]');
+        if (project) {
+            state.projectId = project.getAttribute('data-project');
+            $('project-picker').value = state.projectId;
+            syncProjectActions(); newChat(); return;
+        }
         var item = e.target.closest('.item');
         if (item) { openConv(parseInt(item.getAttribute('data-id'), 10)); }
     });
@@ -750,10 +892,10 @@
 
     /* ---------- Mulai ---------- */
     loadModels();
-    refreshContext();
     renderThread();
-    loadList().then(function () {
+    loadProjects().then(function () { return loadList(); }).then(function () {
         if (state.convs.length) { openConv(state.convs[0].id); }
+        else { refreshContext(); }
     }).catch(function (e) { showError(e.message); });
 })();
 </script>

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Services\ChatService;
 use App\Modules\Chat\Services\ContextBuilder;
+use App\Modules\Projects\Models\Project;
 use App\Services\ProjectContextService;
 use InvalidArgumentException;
 use RuntimeException;
@@ -52,12 +53,13 @@ class ChatController extends Controller
     {
         $request->validate([
             'conversation_id' => ['nullable', 'integer', 'exists:conversations,id'],
+            'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'include_personal' => ['nullable', 'boolean'],
         ]);
 
         $conversation = $request->filled('conversation_id')
             ? Conversation::find($request->integer('conversation_id'))
-            : null;
+            : ($request->filled('project_id') ? new Conversation(['project_id' => $request->integer('project_id')]) : null);
 
         $include = $conversation ? null : $request->boolean('include_personal');
 
@@ -72,7 +74,15 @@ class ChatController extends Controller
         $conversations = Conversation::query()
             ->orderByDesc('updated_at')
             ->limit(100)
-            ->get(['id', 'title', 'project_id', 'mode', 'updated_at']);
+            ->get(['id', 'title', 'project_id', 'mode', 'share_token', 'updated_at'])
+            ->map(fn (Conversation $conversation) => [
+                'id' => $conversation->id,
+                'title' => $conversation->title,
+                'project_id' => $conversation->project_id,
+                'mode' => $conversation->mode,
+                'is_shared' => filled($conversation->share_token),
+                'updated_at' => $conversation->updated_at,
+            ]);
 
         return response()->json(['data' => $conversations]);
     }
@@ -105,6 +115,7 @@ class ChatController extends Controller
     {
         $validated = $request->validate([
             'title' => ['sometimes', 'required', 'string', 'max:150'],
+            'project_id' => ['sometimes', 'nullable', 'integer', 'exists:projects,id'],
             'include_personal' => ['sometimes', 'boolean'],
         ]);
 
@@ -118,6 +129,37 @@ class ChatController extends Controller
         $conversation->delete();
 
         return response()->json(['status' => 'deleted']);
+    }
+
+    public function share(Conversation $conversation): JsonResponse
+    {
+        if (! $conversation->share_token) {
+            $conversation->share_token = Str::random(48);
+            $conversation->save();
+        }
+
+        return response()->json([
+            'status' => 'shared',
+            'url' => route('chat.shared', ['token' => $conversation->share_token]),
+        ]);
+    }
+
+    public function unshare(Conversation $conversation): JsonResponse
+    {
+        $conversation->share_token = null;
+        $conversation->save();
+
+        return response()->json(['status' => 'unshared']);
+    }
+
+    public function shared(string $token)
+    {
+        $conversation = Conversation::query()
+            ->where('share_token', $token)
+            ->with(['project', 'messages'])
+            ->firstOrFail();
+
+        return response()->view('chat.shared', compact('conversation'));
     }
 
     /**
