@@ -68,6 +68,8 @@ Route::middleware('pcos')->group(function () {
 
     Route::get('/chat/models', [ChatController::class, 'models']);
     Route::get('/chat/context', [ChatController::class, 'context']);
+    Route::post('/chat/files/read', [ChatController::class, 'readFile']);
+    Route::put('/chat/files/apply', [ChatController::class, 'applyFile']);
     Route::apiResource('conversations', ChatController::class);
     Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send']);
 });
