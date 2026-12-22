@@ -6,6 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Services\ChatService;
 use App\Modules\Chat\Services\ContextBuilder;
+use App\Services\ProjectContextService;
+use InvalidArgumentException;
+use RuntimeException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -161,6 +164,64 @@ class ChatController extends Controller
     /**
      * Pesan error provider bisa memuat URL beserta ?key=..., jadi disamarkan.
      */
+    /**
+     * POST /api/chat/files/read — membaca file proyek sebagai konteks Chat.
+     */
+    public function readFile(Request $request, ProjectContextService $files): JsonResponse
+    {
+        $validated = $request->validate(['path' => ['required', 'string', 'max:500']]);
+
+        try {
+            $content = $files->getFileContent($validated['path']);
+            if ($content === null) {
+                return response()->json(['status' => 'not_found'], 404);
+            }
+
+            return response()->json(['status' => 'ok', 'data' => [
+                'path' => $validated['path'],
+                'content' => $content,
+                'sha256' => hash('sha256', $content),
+            ]]);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    /**
+     * PUT /api/chat/files/apply — dipanggil hanya setelah pengguna menyetujui perubahan.
+     */
+    public function applyFile(Request $request, ProjectContextService $files): JsonResponse
+    {
+        $validated = $request->validate([
+            'path' => ['required', 'string', 'max:500'],
+            'content' => ['required', 'string'],
+            'expected_sha256' => ['required', 'regex:/^[a-f0-9]{64}$/i'],
+        ]);
+
+        try {
+            $current = $files->getFileContent($validated['path']);
+            if ($current === null) {
+                return response()->json(['status' => 'not_found'], 404);
+            }
+
+            if (! hash_equals(hash('sha256', $current), strtolower($validated['expected_sha256']))) {
+                return response()->json([
+                    'status' => 'conflict',
+                    'message' => 'File berubah sejak terakhir dibaca. Baca ulang sebelum menerapkan perubahan.',
+                ], 409);
+            }
+
+            $files->putFileContent($validated['path'], $validated['content']);
+
+            return response()->json(['status' => 'applied', 'data' => [
+                'path' => $validated['path'],
+                'sha256' => hash('sha256', $validated['content']),
+            ]]);
+        } catch (InvalidArgumentException | RuntimeException $e) {
+            return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
+        }
+    }
+
     protected function safeError(Throwable $e): string
     {
         $message = preg_replace('/([?&]key=)[^&\s"\']+/i', '$1***', $e->getMessage());
