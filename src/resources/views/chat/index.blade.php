@@ -160,6 +160,8 @@
             padding: 10px 14px; border-radius: 16px 16px 4px 16px;
             max-width: 85%; white-space: pre-wrap; word-wrap: break-word; font-size: 15px;
         }
+        .msg.user .edit-message { align-self: flex-end; margin: 0 2px 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; }
+        .msg.user .edit-message:hover { color: var(--primary); text-decoration: underline; }
         .msg.ai .bubble { font-size: 15px; word-wrap: break-word; max-width: 100%; }
         .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
 
@@ -211,6 +213,9 @@
             border-radius: 10px; padding: 10px 14px; font-size: 14px; margin-bottom: 10px;
         }
         .error[hidden] { display: none; }
+        .edit-banner { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 9px; color: var(--muted); font-size: 13px; }
+        .edit-banner[hidden] { display: none; }
+        .edit-banner button { border: 0; background: transparent; color: var(--primary); cursor: pointer; }
         .box {
             display: flex; align-items: flex-end; gap: 8px;
             border: 1px solid var(--border); background: var(--input-bg);
@@ -326,6 +331,7 @@
         <div class="composer">
             <div class="composer-inner">
                 <div class="error" id="error" hidden></div>
+                <div class="edit-banner" id="edit-banner" hidden><span>Pesan sedang diedit. Mengirim akan mengganti jawaban dan menghapus pesan setelahnya.</span><button type="button" id="cancel-edit">Batal</button></div>
                 <div class="ctx">
                     <button type="button" class="linkbtn" id="ctx-btn" title="Lihat memori yang dikirim ke model">Konteks: ...</button>
                     <label title="Jika dinyalakan, memori Personal dan Aktivitas ikut dikirim ke provider AI yang menjawab">
@@ -369,7 +375,7 @@
 <script>
 (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var state = { convs: [], projects: [], projectId: null, current: null, messages: [], sending: false, fileHash: null, fileOriginal: null, filePath: null };
+    var state = { convs: [], projects: [], projectId: null, current: null, messages: [], sending: false, editMessageId: null, fileHash: null, fileOriginal: null, filePath: null };
 
     /* ---------- API ---------- */
     function api(method, url, body) {
@@ -504,7 +510,7 @@
         }
         state.messages.forEach(function (m) {
             if (m.role === 'user') {
-                html += '<div class="msg user"><div class="bubble">' + esc(m.content) + '</div></div>';
+                html += '<div class="msg user"><button type="button" class="edit-message" data-edit-message="' + m.id + '">Edit</button><div class="bubble">' + esc(m.content) + '</div></div>';
                 return;
             }
             var key = (m.provider_name || '') + '/' + (m.model_key || '');
@@ -536,7 +542,7 @@
 
     function setBusy(b) {
         $('send').disabled = b;
-        $('send').textContent = b ? 'Menunggu...' : 'Kirim';
+        $('send').textContent = b ? 'Menunggu...' : (state.editMessageId ? 'Kirim ulang' : 'Kirim');
     }
     function showError(msg) { var e = $('error'); e.textContent = msg; e.hidden = false; }
     function hideError() { $('error').hidden = true; }
@@ -581,6 +587,9 @@
             state.projectId = r.data.project_id ? String(r.data.project_id) : null;
             $('project-picker').value = state.projectId || '';
             syncProjectActions();
+            state.editMessageId = null;
+            $('edit-banner').hidden = true;
+            setBusy(false);
             $('ctx-personal').checked = !!r.data.include_personal;
             refreshContext();
             renderList(); setHeader(); renderThread();
@@ -591,10 +600,32 @@
     function newChat() {
         state.current = null;
         state.messages = [];
+        state.editMessageId = null;
+        $('edit-banner').hidden = true;
+        setBusy(false);
         $('ctx-personal').checked = false;   // privasi: default tidak menyertakan memori personal
         refreshContext();
         hideError(); renderList(); setHeader(); renderThread(); closeSide();
         $('input').focus();
+    }
+
+    function editMessage(id) {
+        var index = state.messages.findIndex(function (m) { return m.id === id; });
+        if (index < 0 || state.messages[index].role !== 'user') return;
+        if ($('input').value.trim() && !window.confirm('Ganti draf yang sedang ada di kotak pesan?')) return;
+        if (index < state.messages.length - 1 && !window.confirm('Jawaban dan semua pesan setelah pertanyaan ini akan dihapus lalu dibuat ulang. Lanjutkan?')) return;
+        state.editMessageId = id;
+        $('input').value = state.messages[index].content;
+        $('edit-banner').hidden = false;
+        setBusy(false);
+        autosize();
+        $('input').focus();
+    }
+
+    function cancelEdit() {
+        state.editMessageId = null;
+        $('edit-banner').hidden = true;
+        setBusy(false);
     }
 
     function removeConv(id) {
@@ -643,6 +674,9 @@
         if (state.sending) { return; }
         var text = $('input').value.trim();
         if (!text) { return; }
+        var editingId = state.editMessageId;
+        var editingIndex = editingId ? state.messages.findIndex(function (m) { return m.id === editingId; }) : -1;
+        if (editingId && (editingIndex < 0 || !state.current)) { cancelEdit(); return; }
         if (state.fileHash && $('file-content').value !== state.fileOriginal) {
             $('file-status').textContent = 'Terapkan atau batalkan perubahan file sebelum mengirim pesan ke AI.';
             return;
@@ -653,10 +687,16 @@
         setBusy(true);
         $('input').value = '';
         autosize();
-        state.messages.push({ role: 'user', content: text, _temp: true });
+        if (editingId) {
+            state.messages = state.messages.slice(0, editingIndex + 1);
+            state.messages[editingIndex].content = text;
+            state.messages[editingIndex]._editing = true;
+        } else {
+            state.messages.push({ role: 'user', content: text, _temp: true });
+        }
         renderThread();
 
-        var ensure = state.current
+        var ensure = editingId ? Promise.resolve(state.current) : state.current
             ? Promise.resolve(state.current)
             : api('POST', '/api/conversations', { include_personal: $('ctx-personal').checked, project_id: state.projectId || null }).then(function (r) {
                 state.current = r.data.id;
@@ -667,11 +707,24 @@
             var payload = { content: text, task_type: $('task').value };
             if (state.filePath) { payload.file_path = state.filePath; }
             if ($('model').value) { payload.model_id = parseInt($('model').value, 10); }
-            return api('POST', '/api/conversations/' + id + '/messages', payload);
+            return editingId
+                ? api('PATCH', '/api/conversations/' + id + '/messages/' + editingId, payload)
+                : api('POST', '/api/conversations/' + id + '/messages', payload);
         }).then(function (r) {
-            state.messages = state.messages.filter(function (m) { return !m._temp; }).concat(r.messages);
+            if (editingId) {
+                state.messages = state.messages.slice(0, editingIndex).concat(r.messages);
+                state.editMessageId = null;
+                $('edit-banner').hidden = true;
+            } else {
+                state.messages = state.messages.filter(function (m) { return !m._temp; }).concat(r.messages);
+            }
         }).catch(function (e) {
-            state.messages = state.messages.filter(function (m) { return !m._temp; });
+            if (editingId) {
+                state.messages = state.messages.slice(0, editingIndex + 1);
+                delete state.messages[editingIndex]._editing;
+            } else {
+                state.messages = state.messages.filter(function (m) { return !m._temp; });
+            }
             $('input').value = text;   // kembalikan teks agar bisa dikirim ulang
             autosize();
             showError(e.message);
@@ -857,6 +910,7 @@
     });
 
     $('send').addEventListener('click', send);
+    $('cancel-edit').addEventListener('click', cancelEdit);
     $('new-chat').addEventListener('click', newChat);
     $('input').addEventListener('input', autosize);
     $('input').addEventListener('keydown', function (e) {
@@ -879,6 +933,10 @@
         }
         var item = e.target.closest('.item');
         if (item) { openConv(parseInt(item.getAttribute('data-id'), 10)); }
+    });
+    $('thread').addEventListener('click', function (e) {
+        var button = e.target.closest('[data-edit-message]');
+        if (button) editMessage(parseInt(button.getAttribute('data-edit-message'), 10));
     });
     $('thread').addEventListener('click', function (e) {
         var btn = e.target.closest('.copy');

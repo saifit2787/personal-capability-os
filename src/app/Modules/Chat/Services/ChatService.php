@@ -88,6 +88,63 @@ class ChatService
         return [$userMessage, $assistantMessage];
     }
 
+    /** Ganti pesan user yang ada, hapus cabang sesudahnya, lalu minta jawaban baru. */
+    public function editAndReply(
+        Conversation $conversation,
+        Message $userMessage,
+        string $content,
+        string $taskType = 'general',
+        string $priority = 'normal',
+        ?int $modelId = null,
+        ?array $fileContext = null,
+    ): array {
+        if ($userMessage->conversation_id !== $conversation->id || $userMessage->role !== 'user') {
+            throw new RuntimeException('Hanya pesan pengguna di percakapan ini yang dapat diedit.');
+        }
+
+        $isFirstUserMessage = $conversation->messages()->where('role', 'user')->orderBy('id')->value('id') == $userMessage->id;
+        $userMessage->content = $content;
+        $userMessage->estimated_tokens = $this->estimator->estimateText($content);
+        $userMessage->save();
+        $conversation->messages()->where('id', '>', $userMessage->id)->delete();
+
+        if ($isFirstUserMessage) {
+            $conversation->title = Str::limit(trim(preg_replace('/\s+/', ' ', $content)), 60);
+            $conversation->save();
+        } else {
+            $conversation->touch();
+        }
+
+        $response = $this->router->dispatch(new AIRequest(
+            messages: $this->buildContext($conversation, $fileContext),
+            taskType: $taskType,
+            priority: $priority,
+            metadata: array_filter([
+                'conversation_id' => $conversation->id,
+                'pin_model_id' => $modelId,
+            ]),
+            tools: app(\App\Modules\AIGateway\Services\ProjectFileTools::class)->definitions(),
+        ));
+
+        if (trim($response->content) === '') {
+            throw new RuntimeException('Model mengembalikan jawaban kosong.');
+        }
+
+        $assistantMessage = $conversation->messages()->create([
+            'role' => 'assistant',
+            'content' => $response->content,
+            'provider_name' => $response->provider,
+            'model_key' => $response->model,
+            'actual_tokens' => $response->actualTokens,
+            'estimated_tokens' => $response->estimatedTokens > 0
+                ? $response->estimatedTokens
+                : $this->estimator->estimateText($response->content),
+            'latency_ms' => $response->latencyMs,
+        ]);
+
+        return [$userMessage->fresh(), $assistantMessage];
+    }
+
     /**
      * Rakit daftar messages: system prompt + riwayat terbaru yang muat di anggaran token.
      */

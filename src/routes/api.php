@@ -74,6 +74,7 @@ Route::middleware('pcos')->group(function () {
     Route::post('/conversations/{conversation}/share', [ChatController::class, 'share']);
     Route::delete('/conversations/{conversation}/share', [ChatController::class, 'unshare']);
     Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send']);
+    Route::patch('/conversations/{conversation}/messages/{message}', [ChatController::class, 'editMessage']);
 });
 
 

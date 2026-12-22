@@ -218,6 +218,40 @@ class ChatController extends Controller
         ]);
     }
 
+    public function editMessage(Request $request, Conversation $conversation, int $message, ChatService $chat): JsonResponse
+    {
+        $validated = $request->validate([
+            'content' => ['required', 'string', 'max:20000'],
+            'task_type' => ['nullable', Rule::in(self::TASK_TYPES)],
+            'priority' => ['nullable', Rule::in(['low', 'normal', 'high'])],
+            'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
+            'file_path' => ['nullable', 'string', 'max:500'],
+        ]);
+        $userMessage = $conversation->messages()->whereKey($message)->firstOrFail();
+
+        try {
+            $fileContext = null;
+            if (! empty($validated['file_path'])) {
+                $fileContent = app(ProjectContextService::class)->getFileContent($validated['file_path']);
+                if ($fileContent === null) return response()->json(['status' => 'not_found', 'message' => 'File konteks tidak ditemukan.'], 404);
+                $fileContext = ['path' => $validated['file_path'], 'content' => $fileContent, 'sha256' => hash('sha256', $fileContent)];
+            }
+            [$editedMessage, $assistantMessage] = $chat->editAndReply(
+                $conversation,
+                $userMessage,
+                $validated['content'],
+                $validated['task_type'] ?? 'general',
+                $validated['priority'] ?? 'normal',
+                $validated['model_id'] ?? null,
+                $fileContext,
+            );
+        } catch (Throwable $e) {
+            return response()->json(['status' => 'failed', 'message' => 'Gagal membuat ulang jawaban. ' . $this->safeError($e)], 502);
+        }
+
+        return response()->json(['status' => 'ok', 'messages' => [$editedMessage, $assistantMessage]]);
+    }
+
     /**
      * Pesan error provider bisa memuat URL beserta ?key=..., jadi disamarkan.
      */
