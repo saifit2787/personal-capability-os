@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Modules\AIGateway\Models\AIProvider;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -81,10 +82,52 @@ class AIProviderAndModelSeeder extends Seeder
                 ],
             ],
             [
+                'name' => 'mistral',
+                'base_url' => config('ai.providers.mistral.base_url', 'https://api.mistral.ai/openai/v1'),
+                'is_active' => true,
+                'priority' => 35,
+                'type' => 'api',
+                'models' => [
+                    [
+                        'model_key' => config('ai.providers.mistral.model', 'mistral-small-latest'),
+                        'capability_tier' => 'standard',
+                        'input_cost' => 0.15,
+                        'output_cost' => 0.60,
+                        'is_free' => false,
+                        'is_active' => false,
+                    ],
+                    [
+                        'model_key' => 'mistral-large-latest',
+                        'capability_tier' => 'reasoning',
+                        'input_cost' => 0.70,
+                        'output_cost' => 2.10,
+                        'is_free' => false,
+                        'is_active' => false,
+                    ],
+                ],
+            ],
+            [
+                'name' => 'mistral_local',
+                'base_url' => config('ai.providers.mistral_local.base_url', 'http://ollama:11434/v1'),
+                'is_active' => true,
+                'priority' => 999,
+                'type' => 'api',
+                'models' => [
+                    [
+                        'model_key' => config('ai.providers.mistral_local.model', 'ministral-3:3b'),
+                        'capability_tier' => 'standard',
+                        'input_cost' => 0,
+                        'output_cost' => 0,
+                        'is_free' => true,
+                        'is_active' => true,
+                    ],
+                ],
+            ],
+            [
                 'name' => 'groq',
                 'base_url' => config('ai.providers.groq.base_url'),
                 'is_active' => true,
-                'priority' => 15, // sangat cepat
+                'priority' => 5, // provider default, sangat cepat
                 'type' => 'api',
                 'models' => [
                     [
@@ -109,6 +152,7 @@ class AIProviderAndModelSeeder extends Seeder
                     ],
                 ],
             ],
+
             [
                 'name' => 'cloudflare',
                 'base_url' => config('ai.providers.cloudflare.base_url'),
@@ -131,6 +175,13 @@ class AIProviderAndModelSeeder extends Seeder
         foreach ($providers as $providerData) {
             $models = $providerData['models'];
             unset($providerData['models']);
+
+            // Lengkapi kolom baru dari config/ai.php supaya instalasi baru langsung benar.
+            $cfg = config("ai.providers.{$providerData['name']}", []);
+            $providerData['driver'] = ($cfg['driver'] ?? null) === 'gemini'
+                ? AIProvider::DRIVER_GEMINI
+                : AIProvider::DRIVER_OPENAI_COMPATIBLE;
+            $providerData['timeout'] = (int) ($cfg['timeout'] ?? 30);
 
             DB::table('ai_providers')->updateOrInsert(
                 ['name' => $providerData['name']],
