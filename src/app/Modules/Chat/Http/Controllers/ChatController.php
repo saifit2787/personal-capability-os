@@ -9,6 +9,7 @@ use App\Modules\AIGateway\Services\TokenEstimator;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Services\ChatService;
 use App\Modules\Chat\Services\ContextBuilder;
+use App\Modules\Chat\Services\OpenCodeCliService;
 use App\Modules\Projects\Models\Project;
 use App\Services\ProjectContextService;
 use Illuminate\Http\JsonResponse;
@@ -155,6 +156,10 @@ class ChatController extends Controller
 
     public function destroy(Conversation $conversation): JsonResponse
     {
+        if ($conversation->opencode_session_id) {
+            app(OpenCodeCliService::class)->deleteSession($conversation);
+        }
+
         $conversation->delete();
 
         return response()->json(['status' => 'deleted']);
@@ -268,6 +273,7 @@ class ChatController extends Controller
             'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
             'file_path' => ['nullable', 'string', 'max:500'],
             'use_tools' => ['nullable', 'boolean'],
+            'opencode_cli' => ['nullable', 'boolean'],
             'context' => ['nullable', 'array', 'max:400'],
             'context.*.role' => ['required', Rule::in(['system', 'user', 'assistant'])],
             'context.*.content' => ['required', 'string'],
@@ -275,6 +281,8 @@ class ChatController extends Controller
 
         set_time_limit(1200);
         $modelId = $validated['model_id'] ?? null;
+        $useOpencode = (bool) ($validated['opencode_cli'] ?? false);
+        $autoMode = ! $useOpencode && $modelId === null;
 
         try {
             $fileContext = null;
@@ -290,7 +298,7 @@ class ChatController extends Controller
                 ];
             }
 
-            [$userMessage, $assistantMessage] = $chat->send(
+            $sendWithRouter = fn () => $chat->send(
                 $conversation,
                 $validated['content'],
                 $validated['task_type'] ?? 'general',
@@ -300,10 +308,34 @@ class ChatController extends Controller
                 (bool) ($validated['use_tools'] ?? false),
                 $validated['context'] ?? null,
             );
+
+            if ($useOpencode) {
+                [$userMessage, $assistantMessage] = app(OpenCodeCliService::class)->send(
+                    $conversation,
+                    $validated['content'],
+                    $fileContext,
+                );
+            } elseif ($autoMode) {
+                try {
+                    // Pilihan utama mode Otomatis: OpenCode CLI.
+                    [$userMessage, $assistantMessage] = app(OpenCodeCliService::class)->send(
+                        $conversation,
+                        $validated['content'],
+                        $fileContext,
+                    );
+                } catch (Throwable) {
+                    // OpenCode CLI gagal: fallback ke ModelRouter (perilaku Otomatis sebelumnya).
+                    [$userMessage, $assistantMessage] = $sendWithRouter();
+                }
+            } else {
+                [$userMessage, $assistantMessage] = $sendWithRouter();
+            }
         } catch (Throwable $e) {
-            $prefix = $modelId
-                ? 'Model yang dipilih gagal menjawab. Pilih model lain atau mode Otomatis. '
-                : 'Semua provider AI gagal menjawab. ';
+            $prefix = $useOpencode
+                ? 'OpenCode CLI gagal menjawab. '
+                : ($modelId
+                    ? 'Model yang dipilih gagal menjawab. Pilih model lain atau mode Otomatis. '
+                    : 'Semua provider AI gagal menjawab. ');
 
             return response()->json([
                 'status' => 'failed',
@@ -329,10 +361,19 @@ class ChatController extends Controller
             'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
             'file_path' => ['nullable', 'string', 'max:500'],
             'use_tools' => ['nullable', 'boolean'],
+            'opencode_cli' => ['nullable', 'boolean'],
             'context' => ['nullable', 'array', 'max:400'],
             'context.*.role' => ['required', Rule::in(['system', 'user', 'assistant'])],
             'context.*.content' => ['required', 'string'],
         ]);
+
+        if ($request->boolean('opencode_cli') || filled($conversation->opencode_session_id)) {
+            return response()->json([
+                'status' => 'failed',
+                'message' => 'Percakapan OpenCode CLI belum mendukung edit pesan. Mulai percakapan baru.',
+            ], 422);
+        }
+
         $userMessage = $conversation->messages()->whereKey($message)->firstOrFail();
 
         try {

@@ -72,8 +72,17 @@ POST /api/ai/generate  ->  AIResourceController
 - Batas konteks: `CHAT_MAX_CONTEXT_TOKENS` (default 6000, `config/chat.php`); pesan paling lama dibuang lebih dulu. System prompt: `CHAT_SYSTEM_PROMPT`.
 - Tiap pesan assistant menyimpan `provider_name`, `model_key`, `latency_ms`, jadi UI menampilkan model mana yang menjawab dan kapan model berganti.
 - Jika semua provider gagal, pesan user dihapus (UI mengembalikan teksnya ke kotak input) agar tidak ada dua pesan `user` berurutan.
-- **Pilih model:** UI punya dropdown model (`GET /api/chat/models`, hanya model aktif yang provider-nya punya API key). "Otomatis" = router memilih + fallback. Model tertentu (`model_id` di `POST .../messages`) = dipaksa lewat `ModelRouter::resolvePinned()`, **tanpa fallback**, dan tetap menghormati anggaran (model berbayar ditolak saat mode restricted/critical).
+- **Pilih model:** UI punya dropdown model (`GET /api/chat/models`, hanya model aktif yang provider-nya punya API key). "Otomatis" = coba OpenCode CLI dulu; jika gagal, fallback ke `ChatService`/`ModelRouter` yang memilih provider + fallback. Model tertentu (`model_id` di `POST .../messages`) = dipaksa lewat `ModelRouter::resolvePinned()`, **tanpa fallback**, dan tetap menghormati anggaran (model berbayar ditolak saat mode restricted/critical).
 - Kolom `conversations.mode` (`general`/`learning`/`coach`/`work_execution`) disiapkan untuk modul `Workflows`.
+
+### OpenCode CLI (agent)
+
+- Dropdown model `/chat` saat halaman dibuka selalu **Otomatis** (`value=""`; tidak memakai localStorage). Di daftar opsi, **Agent → OpenCode CLI (agent) · utama** diletakkan paling atas di bawah Otomatis. Mode Otomatis dicoba dulu lewat `OpenCodeCliService`; jika gagal, fallback ke `ChatService`/`ModelRouter` (perilaku Otomatis lama). Memilih OpenCode CLI manual mengirim `opencode_cli: true` dan hanya memakai OpenCode (tanpa fallback).
+- Server: `opencode serve` dedicated di host Windows, `127.0.0.1:4096`, password via env `OPENCODE_SERVER_PASSWORD`. Autostart Scheduled Task `OpenCode Serve PCOS` (trigger AtLogOn + trigger berkala tiap 1 menit, `MultipleInstances=IgnoreNew`) → action PowerShell pembungkus cek port `4096` dulu: jika sudah listen tidak menjalankan instance baru, jika mati menjalankan `C:\Users\Gradial\.config\opencode\pcos-serve.ps1` (password di `pcos-serve.password`; script & log tidak masuk repo). Uji matikan paksa: service pulih otomatis ±25 detik, 1 listener, auth 200. Tanpa password → 401.
+- Kontainer memanggil `http://host.docker.internal:4096` dengan Basic Auth user `opencode`. Konfigurasi Laravel: `config/opencode_cli.php`, variabel `.env`: `OPENCODE_CLI_URL`, `OPENCODE_CLI_USERNAME`, `OPENCODE_CLI_PASSWORD`, `OPENCODE_CLI_DIRECTORY`, `OPENCODE_CLI_ALLOWED_ROOTS`, `OPENCODE_CLI_AGENT`, `OPENCODE_CLI_MODEL`, `OPENCODE_CLI_TIMEOUT`.
+- `conversations.opencode_session_id` memetakan chat ke sesi opencode. Sesi dibuat dengan `location.directory` = `OPENCODE_CLI_DIRECTORY` (default `D:\projects\personal-capability-os`, harus di dalam `OPENCODE_CLI_ALLOWED_ROOTS`, default seluruh `D:\`) dan `permissions` allow-all (auto-approve).
+- Alur: `POST /api/session` → `POST /api/session/{id}/prompt` → `POST /api/experimental/session/{id}/wait` (non-streaming) → `GET /api/session/{id}/message`; teks jawaban + token resmi disimpan ke `messages` dengan `provider_name=opencode_cli`. Hapus percakapan ikut menghapus sesi opencode.
+- Batasan v1: edit pesan di percakapan OpenCode CLI ditolak 422; memori/kartu konteks aplikasi tidak disuntik (opencode memakai `AGENTS.md`/konfigurasi foldernya sendiri); jika `OPENCODE_CLI_MODEL` kosong, model default opencode yang dipakai.
 
 ## Tugas & timer
 

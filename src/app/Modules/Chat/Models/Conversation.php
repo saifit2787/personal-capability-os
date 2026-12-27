@@ -15,6 +15,7 @@ class Conversation extends Model
         'title',
         'project_id',
         'mode',
+        'opencode_session_id',
         'include_personal',
         'share_token',
     ];

@@ -25,6 +25,10 @@
             --danger-bg: #fef2f2;
             --danger-border: #fecaca;
             --hover: rgba(100, 116, 139, .12);
+            --ai-bg: #f8fafc;
+            --shadow: 0 10px 30px rgba(15, 23, 42, .08);
+            --shadow-sm: 0 2px 10px rgba(15, 23, 42, .05);
+            --accent-gradient: linear-gradient(135deg, #4f46e5, #7c3aed);
         }
         @media (prefers-color-scheme: dark) {
             :root {
@@ -45,6 +49,10 @@
                 --danger-bg: #2a1215;
                 --danger-border: #5b1d22;
                 --hover: rgba(148, 163, 184, .12);
+                --ai-bg: #121a2c;
+                --shadow: 0 12px 34px rgba(0, 0, 0, .38);
+                --shadow-sm: 0 2px 12px rgba(0, 0, 0, .22);
+                --accent-gradient: linear-gradient(135deg, #6366f1, #8b5cf6);
             }
         }
 
@@ -162,24 +170,31 @@
         }
         .chip:empty { display: none; }
 
-        .scroll { flex: 1; overflow-y: auto; }
-        .thread { max-width: 780px; margin: 0 auto; padding: 24px 20px 12px; }
+        .scroll { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
+        .thread { width: 100%; max-width: 1080px; margin: 0 auto; padding: 28px 32px 16px; }
 
         .welcome { text-align: center; padding: 14vh 10px 0; }
-        .welcome h2 { font-size: 26px; font-weight: 650; letter-spacing: -.02em; margin-bottom: 10px; }
-        .welcome p { color: var(--muted); max-width: 460px; margin: 0 auto; font-size: 15px; }
+        .welcome h2 { font-size: 28px; font-weight: 650; letter-spacing: -.02em; margin-bottom: 10px; }
+        .welcome p { color: var(--muted); max-width: 520px; margin: 0 auto; font-size: 15px; }
 
-        .msg { margin-bottom: 22px; display: flex; flex-direction: column; }
+        .msg { margin-bottom: 24px; display: flex; flex-direction: column; }
         .msg.user { align-items: flex-end; }
         .msg.user .bubble {
             background: var(--user-bg); color: var(--user-text);
-            padding: 10px 14px; border-radius: 16px 16px 4px 16px;
-            max-width: 85%; white-space: pre-wrap; word-wrap: break-word; font-size: 15px;
+            padding: 11px 16px; border-radius: 18px 18px 6px 18px;
+            max-width: 78%; white-space: pre-wrap; word-wrap: break-word;
+            font-size: 15px; line-height: 1.6;
+            box-shadow: 0 6px 16px rgba(79, 70, 229, .22);
         }
         .msg.user .edit-message { align-self: flex-end; margin: 0 2px 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; }
         .msg.user .edit-message:hover { color: var(--primary); text-decoration: underline; }
-        .msg.ai .bubble { font-size: 15px; word-wrap: break-word; max-width: 100%; }
-        .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+        .msg.ai .bubble {
+            background: var(--ai-bg); border: 1px solid var(--border);
+            border-radius: 18px 18px 18px 6px; padding: 15px 20px;
+            box-shadow: var(--shadow-sm);
+            font-size: 15.5px; line-height: 1.68; word-wrap: break-word; max-width: 100%;
+        }
+        .meta { font-size: 12px; color: var(--muted); margin-top: 7px; padding-left: 4px; }
 
         .md p { margin-bottom: 12px; }
         .md p:last-child { margin-bottom: 0; }
@@ -221,8 +236,8 @@
         @keyframes blink { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 
         /* ---------- Composer ---------- */
-        .composer { flex: none; padding: 8px 20px 16px; }
-        .composer-inner { max-width: 780px; margin: 0 auto; }
+        .composer { flex: none; padding: 8px 32px 20px; }
+        .composer-inner { width: 100%; max-width: 1080px; margin: 0 auto; }
         .error {
             display: flex; gap: 10px; align-items: flex-start;
             border: 1px solid var(--danger-border); background: var(--danger-bg); color: var(--danger);
@@ -233,30 +248,56 @@
         .edit-banner[hidden] { display: none; }
         .edit-banner button { border: 0; background: transparent; color: var(--primary); cursor: pointer; }
         .box {
-            display: flex; align-items: flex-end; gap: 8px;
+            display: flex; flex-direction: column; gap: 10px;
             border: 1px solid var(--border); background: var(--input-bg);
-            border-radius: 14px; padding: 8px 8px 8px 14px;
+            border-radius: 18px; padding: 12px 14px 10px;
+            box-shadow: var(--shadow);
             transition: border-color .15s, box-shadow .15s;
         }
-        .box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--ring); }
+        .box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--ring), var(--shadow); }
         textarea {
-            flex: 1; border: none; outline: none; resize: none; background: transparent;
-            font-size: 15px; line-height: 1.5; max-height: 200px; padding: 6px 0;
+            width: 100%; border: none; outline: none; resize: none; background: transparent;
+            font-size: 15px; line-height: 1.55; max-height: 200px; padding: 2px 0;
         }
         textarea::placeholder { color: var(--muted); opacity: .8; }
+        .box-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+        .box-tools { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
+        .box-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
         select {
-            border: 1px solid var(--border); background: var(--input-bg); border-radius: 8px;
-            height: 34px; padding: 0 8px; font-size: 13px; color: var(--muted); cursor: pointer;
+            border: 1px solid var(--border); background: var(--input-bg); border-radius: 999px;
+            height: 32px; padding: 0 11px; font-size: 12.5px; color: var(--muted); cursor: pointer;
+            transition: border-color .15s, color .15s, background .15s;
         }
-        select#model { max-width: 190px; text-overflow: ellipsis; }
+        select:hover:not(:disabled) { border-color: var(--primary); color: var(--text); }
+        select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+        select#model { max-width: 220px; text-overflow: ellipsis; }
         select:disabled { opacity: .5; cursor: not-allowed; }
-        .send {
-            height: 36px; padding: 0 16px; border: none; border-radius: 10px;
-            background: var(--primary); color: #fff; font-weight: 600; font-size: 14px; cursor: pointer;
-            transition: background .15s;
+        .icon-btn {
+            width: 36px; height: 36px; display: grid; place-items: center; flex: none;
+            border: 1px solid var(--border); border-radius: 50%;
+            background: transparent; color: var(--muted); cursor: pointer;
+            transition: background .15s, color .15s, border-color .15s, transform .15s, box-shadow .15s;
         }
-        .send:hover { background: var(--primary-hover); }
-        .send:disabled { opacity: .55; cursor: progress; }
+        .icon-btn svg { width: 17px; height: 17px; }
+        .icon-btn:hover:not(:disabled) {
+            color: var(--primary); border-color: var(--primary); background: var(--hover);
+            transform: translateY(-1px); box-shadow: var(--shadow-sm);
+        }
+        .icon-btn:active:not(:disabled) { transform: translateY(0); }
+        .icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+        .icon-btn:disabled { opacity: .4; cursor: not-allowed; }
+        .send {
+            height: 36px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            border: none; border-radius: 999px;
+            background: var(--accent-gradient); color: #fff; font-weight: 600; font-size: 13.5px; cursor: pointer;
+            box-shadow: 0 4px 14px rgba(79, 70, 229, .28);
+            transition: transform .15s, box-shadow .15s, filter .15s;
+        }
+        .send svg { width: 15px; height: 15px; }
+        .send:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(79, 70, 229, .36); }
+        .send:active:not(:disabled) { transform: translateY(0); }
+        .send:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
+        .send:disabled { opacity: .55; cursor: progress; transform: none; box-shadow: none; }
         .hint { text-align: center; font-size: 12px; color: var(--muted); margin-top: 8px; }
 
         .ctx {
@@ -300,6 +341,13 @@
             .chip { display: none; }
             textarea { font-size: 16px; }
             .hint { display: none; }
+            .thread { padding: 20px 14px 12px; }
+            .composer { padding: 8px 12px 14px; }
+            .box { border-radius: 16px; padding: 10px 12px 8px; }
+            .msg.user .bubble { max-width: 88%; }
+            select#model { max-width: 150px; }
+            .box .send-label { display: none; }
+            .box .send { width: 36px; padding: 0; }
         }
         @media (prefers-reduced-motion: reduce) { .typing span { animation: none; opacity: .6; } * { transition: none !important; } }
     </style>
@@ -382,18 +430,31 @@
                 </details>
                 <div class="box">
                     <textarea id="input" rows="1" placeholder="Tulis pesan..." autofocus></textarea>
-                    <select id="model" title="Model AI yang menjawab">
-                        <option value="">Otomatis</option>
-                    </select>
-                    <select id="task" title="Jenis tugas (dipakai mode Otomatis untuk memilih model)">
-                        <option value="general">Umum</option>
-                        <option value="coding">Coding</option>
-                        <option value="analysis">Analisis</option>
-                        <option value="summary">Ringkas</option>
-                    </select>
-                    <button type="button" class="send" id="card-open" title="Kartu konteks proyek">Kartu</button>
-                    <button type="button" class="send" id="create" title="Lihat versi lengkap sebelum dikirim">Create</button>
-                    <button type="button" class="send" id="send">Kirim</button>
+                    <div class="box-bar">
+                        <div class="box-tools">
+                            <select id="model" title="Otomatis: OpenCode CLI diutamakan, fallback ke provider lain">
+                                <option value="" selected>Otomatis</option>
+                            </select>
+                            <select id="task" title="Jenis tugas (dipakai mode Otomatis untuk memilih model)">
+                                <option value="general">Umum</option>
+                                <option value="coding">Coding</option>
+                                <option value="analysis">Analisis</option>
+                                <option value="summary">Ringkas</option>
+                            </select>
+                        </div>
+                        <div class="box-actions">
+                            <button type="button" class="icon-btn" id="card-open" title="Kartu konteks proyek" aria-label="Kartu konteks proyek">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
+                            </button>
+                            <button type="button" class="icon-btn" id="create" title="Lihat versi lengkap sebelum dikirim" aria-label="Pratinjau konteks">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/></svg>
+                            </button>
+                            <button type="button" class="send" id="send" title="Kirim" aria-label="Kirim">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                                <span class="send-label">Kirim</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
                 <div id="card-status" style="font-size:12px;color:var(--muted)"></div>
                 <dialog id="card" style="margin:auto;width:min(640px,94vw);padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text)">
@@ -516,9 +577,13 @@
     }
 
     /* ---------- Tampilan ---------- */
+    function providerLabel(name) {
+        return name === 'opencode_cli' ? 'OpenCode CLI' : (name || '?');
+    }
+
     function metaText(m) {
         var bits = [];
-        if (m.provider_name) { bits.push(m.provider_name); }
+        if (m.provider_name) { bits.push(providerLabel(m.provider_name)); }
         if (m.model_key) { bits.push(m.model_key); }
         if (m.latency_ms) { bits.push((m.latency_ms / 1000).toFixed(1).replace('.', ',') + ' dtk'); }
         return bits.join(' \u00b7 ');
@@ -557,14 +622,17 @@
             html = '<div class="welcome"><h2>Apa yang ingin kamu kerjakan hari ini?</h2>' +
                    '<p>Tulis tugas atau pertanyaanmu. Jika model AI berganti di tengah jalan, percakapan tetap berlanjut dengan konteks yang sama.</p></div>';
         }
+        var opencodeThread = state.messages.some(function (m) { return m.provider_name === 'opencode_cli'; });
         state.messages.forEach(function (m) {
             if (m.role === 'user') {
-                html += '<div class="msg user"><button type="button" class="edit-message" data-edit-message="' + m.id + '">Edit</button><div class="bubble">' + esc(m.content) + '</div></div>';
+                html += '<div class="msg user">' +
+                        (opencodeThread ? '' : '<button type="button" class="edit-message" data-edit-message="' + m.id + '">Edit</button>') +
+                        '<div class="bubble">' + esc(m.content) + '</div></div>';
                 return;
             }
             var key = (m.provider_name || '') + '/' + (m.model_key || '');
             if (last && last !== key) {
-                html += '<div class="switch">Model diganti ke <b>' + esc(m.provider_name || '?') +
+                html += '<div class="switch">Model diganti ke <b>' + esc(providerLabel(m.provider_name)) +
                         '</b> &mdash; percakapan dilanjutkan dengan konteks yang sama</div>';
             }
             last = key;
@@ -586,12 +654,14 @@
         $('title').textContent = ((c && c.title) ? c.title : 'Percakapan baru') + (project ? ' \u00b7 ' + project.title : '');
         var lastAi = null;
         state.messages.forEach(function (m) { if (m.role === 'assistant') { lastAi = m; } });
-        $('chip').textContent = lastAi ? ('Model terakhir: ' + (lastAi.provider_name || '?') + ' \u00b7 ' + (lastAi.model_key || '?')) : '';
+        $('chip').textContent = lastAi ? ('Model terakhir: ' + providerLabel(lastAi.provider_name) + ' \u00b7 ' + (lastAi.model_key || '?')) : '';
     }
 
     function setBusy(b) {
-        $('send').disabled = b;
-        $('send').textContent = b ? 'Menunggu...' : (state.editMessageId ? 'Kirim ulang' : 'Kirim');
+        var sendBtn = $('send');
+        sendBtn.disabled = b;
+        sendBtn.querySelector('.send-label').textContent = b ? 'Menunggu...' : (state.editMessageId ? 'Kirim ulang' : 'Kirim');
+        sendBtn.title = b ? 'Menunggu jawaban' : (state.editMessageId ? 'Kirim ulang pesan' : 'Kirim');
     }
     function showError(msg) { var e = $('error'); e.textContent = msg; e.hidden = false; }
     function hideError() { $('error').hidden = true; }
@@ -758,7 +828,12 @@
         ensure.then(function (id) {
             var payload = { content: text, task_type: $('task').value };
             if (state.filePath) { payload.file_path = state.filePath; }
-            if ($('model').value) { payload.model_id = parseInt($('model').value, 10); }
+            var modelValue = $('model').value;
+            if (modelValue === 'opencode_cli') {
+                payload.opencode_cli = true;
+            } else if (modelValue) {
+                payload.model_id = parseInt(modelValue, 10);
+            }
             payload.use_tools = $('use-tools').checked;
             if (override) { payload.context = override; }
             return editingId
@@ -892,19 +967,26 @@
                 if (!groups[m.provider]) { groups[m.provider] = []; order.push(m.provider); }
                 groups[m.provider].push(m);
             });
-            sel.innerHTML = '<option value="">Otomatis</option>' + order.map(function (p) {
-                return '<optgroup label="' + esc(p) + '">' + groups[p].map(function (m) {
-                    return '<option value="' + m.id + '">' + esc(m.model_key) + (m.is_free ? ' \u00b7 gratis' : ' \u00b7 berbayar') + '</option>';
-                }).join('') + '</optgroup>';
-            }).join('');
-            try {
-                var saved = window.localStorage.getItem('pcos_chat_model');
-                if (saved && sel.querySelector('option[value="' + saved + '"]')) { sel.value = saved; }
-            } catch (e) { /* penyimpanan tidak tersedia: abaikan */ }
+            sel.innerHTML = '<option value="">Otomatis</option>'
+                + '<optgroup label="Agent"><option value="opencode_cli">OpenCode CLI (agent) \u00b7 utama</option></optgroup>'
+                + order.map(function (p) {
+                    return '<optgroup label="' + esc(p) + '">' + groups[p].map(function (m) {
+                        return '<option value="' + m.id + '">' + esc(m.model_key) + (m.is_free ? ' \u00b7 gratis' : ' \u00b7 berbayar') + '</option>';
+                    }).join('') + '</optgroup>';
+                }).join('');
+            sel.value = '';   // saat dibuka selalu Otomatis
             syncTask();
-        }).catch(function () { /* daftar model gagal dimuat: tetap mode Otomatis */ });
+        }).catch(function () { syncTask(); /* daftar model gagal dimuat: tetap Otomatis */ });
     }
-    function syncTask() { $('task').disabled = !!$('model').value; }
+    function syncTask() {
+        var opencode = $('model').value === 'opencode_cli';
+        $('task').disabled = !!$('model').value;
+        $('create').disabled = opencode;
+        $('use-tools').disabled = opencode;
+        $('model').title = opencode
+            ? 'OpenCode CLI: agen di folder proyek, jawaban diambil setelah selesai'
+            : ($('model').value === '' ? 'Otomatis: OpenCode CLI diutamakan, fallback ke provider lain' : 'Model AI yang menjawab');
+    }
 
     var CTX_LABELS = { competency: 'Kompetensi', project: 'Proyek', personal: 'Personal', activity: 'Aktivitas' };
     var CTX_ORDER = ['competency', 'project', 'personal', 'activity'];
@@ -1003,7 +1085,6 @@
     /* ---------- Event ---------- */
     $('model').addEventListener('change', function () {
         syncTask();
-        try { window.localStorage.setItem('pcos_chat_model', $('model').value); } catch (e) { /* abaikan */ }
     });
     $('project-picker').addEventListener('change', function () {
         state.projectId = this.value || null;
@@ -1247,6 +1328,7 @@
     $('scrim').addEventListener('click', closeSide);
 
     /* ---------- Mulai ---------- */
+    syncTask();
     loadModels();
     renderThread();
     loadProjects().then(function () { return loadList(); }).then(function () {
