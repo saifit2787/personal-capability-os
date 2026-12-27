@@ -16,10 +16,21 @@ return [
     // Jatah token untuk blok memori pengguna di system prompt (bagian dari max_context_tokens).
     'max_memory_tokens' => (int) env('CHAT_MAX_MEMORY_TOKENS', 800),
 
+    // Riwayat yang dikirim (HistorySelector).
+    'recent_pairs' => (int) env('CHAT_RECENT_PAIRS', 1),
+    'relevant_pairs' => (int) env('CHAT_RELEVANT_PAIRS', 3),
+    'old_answer_chars' => (int) env('CHAT_OLD_ANSWER_CHARS', 500),
+    'brief_answers' => (bool) env('CHAT_BRIEF_ANSWERS', true),
+
+    // Evaluator kartu konteks (Ollama lokal, tanpa biaya token API).
+    'card_ollama_url' => env('CHAT_CARD_OLLAMA_URL', 'http://ollama:11434'),
+    'card_model' => env('CHAT_CARD_MODEL', 'ministral-3:3b'),
+
     'system_prompt' => env(
         'CHAT_SYSTEM_PROMPT',
         'Kamu adalah asisten pribadi di Personal Capability OS. '
         . 'Jawab dalam Bahasa Indonesia kecuali diminta lain, ringkas dan langsung ke inti. '
+        . 'Selesaikan jawaban secara utuh dan jangan berhenti di tengah kalimat. '
         . 'Saat mengerjakan sesuatu, jelaskan singkat alasan di balik langkah pentingnya '
         . 'agar pengguna benar-benar paham, bukan hanya menerima hasil. '
         . 'Gunakan Markdown dan blok kode bila perlu.'

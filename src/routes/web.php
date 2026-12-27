@@ -19,4 +19,5 @@ Route::post('/logout', [LoginController::class, 'destroy'])
 Route::view('/chat', 'chat.index')->middleware('auth');
 Route::get('/shared/{token}', [ChatController::class, 'shared'])->name('chat.shared');
 Route::view('/memory', 'memory.index')->middleware('auth');
+Route::view('/tasks', 'tasks.index')->middleware('auth');
 Route::view('/ai-dashboard', 'ai.dashboard')->middleware('auth');

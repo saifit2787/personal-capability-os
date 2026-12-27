@@ -22,6 +22,8 @@ class Project extends Model
     protected $casts = [
         // 'due_date',
         'target_date',
+        'context_card' => 'array',
+        'context_card_previous' => 'array',
     ];
 
     public function tasks(): HasMany

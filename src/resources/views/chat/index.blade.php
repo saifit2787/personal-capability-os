@@ -96,6 +96,22 @@
         .project-actions button { flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--muted); cursor: pointer; font-size: 12px; }
         .project-actions button:disabled { opacity: .45; cursor: default; }
         .project-actions button:not(:disabled):hover { color: var(--text); background: var(--hover); }
+        .tasks { margin: 0 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); font-size: 13px; }
+        .tasks summary { cursor: pointer; padding: 7px 10px; color: var(--muted); user-select: none; }
+        .tasks[open] summary { border-bottom: 1px solid var(--border); }
+        .tasks-list { max-height: 190px; overflow-y: auto; padding: 4px; }
+        .task { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 7px; }
+        .task:hover { background: var(--hover); }
+        .task .tbadge { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+        .tasks-link { display: block; padding: 2px 10px 8px; font-size: 12.5px; color: var(--muted); text-decoration: none; }
+        .tasks-link:hover { color: var(--text); }
+        .task .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .task.done .tt { text-decoration: line-through; color: var(--muted); }
+        .task .tdel { border: none; background: transparent; color: var(--muted); cursor: pointer; width: 22px; height: 22px; border-radius: 6px; font-size: 15px; line-height: 1; }
+        .task .tdel:hover { color: var(--danger); background: var(--hover); }
+        .task-new { display: block; width: calc(100% - 8px); margin: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--input-bg); font-size: 13px; color: var(--text); }
+        .task-new:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+        .tasks-empty { color: var(--muted); padding: 6px 8px; font-size: 12.5px; }
         .list { flex: 1; overflow-y: auto; padding: 6px 8px; }
         .group { margin: 4px 0 10px; }
         .group-title { padding: 7px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
@@ -305,10 +321,17 @@
                 <button type="button" id="project-delete" disabled>Hapus proyek</button>
             </div>
             <button type="button" class="project-new" id="project-new">+ Buat proyek</button>
+            <details class="tasks" id="tasks" hidden>
+                <summary id="tasks-summary">Tugas proyek</summary>
+                <div class="tasks-list" id="tasks-list"></div>
+                <input type="text" class="task-new" id="task-new" maxlength="255" placeholder="Tugas baru, lalu Enter" autocomplete="off">
+                <a href="/tasks" class="tasks-link">Mulai timer &amp; kelola di halaman Tugas &rarr;</a>
+            </details>
             <button type="button" class="new-btn" id="new-chat">+ Percakapan baru</button>
         </div>
         <div class="list" id="list"></div>
         <div class="side-foot">
+            <a href="/tasks">Tugas</a>
             <a href="/memory">Memori</a>
             <a href="/ai-dashboard">Dashboard AI</a>
             <form method="POST" action="{{ route('logout') }}">
@@ -337,6 +360,9 @@
                     <label title="Jika dinyalakan, memori Personal dan Aktivitas ikut dikirim ke provider AI yang menjawab">
                         <input type="checkbox" id="ctx-personal"> Sertakan memori personal &amp; aktivitas
                     </label>
+                    <label title="Jika dinyalakan, AI boleh membaca dan mencari file proyek sendiri; isi file yang dibaca ikut terkirim ke provider AI yang menjawab">
+                        <input type="checkbox" id="use-tools"> Izinkan AI membaca file proyek
+                    </label>
                 </div>
                 <div class="ctxpanel" id="ctx-panel" hidden></div>
 
@@ -364,8 +390,30 @@
                         <option value="analysis">Analisis</option>
                         <option value="summary">Ringkas</option>
                     </select>
+                    <button type="button" class="send" id="card-open" title="Kartu konteks proyek">Kartu</button>
+                    <button type="button" class="send" id="create" title="Lihat versi lengkap sebelum dikirim">Create</button>
                     <button type="button" class="send" id="send">Kirim</button>
                 </div>
+                <div id="card-status" style="font-size:12px;color:var(--muted)"></div>
+                <dialog id="card" style="margin:auto;width:min(640px,94vw);padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text)">
+                    <div id="card-info" style="font-size:13px;color:var(--muted);margin-bottom:8px"></div>
+                    <div id="card-fields" style="max-height:65vh;overflow:auto"></div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end">
+                        <button type="button" class="send" id="card-undo" hidden>Batalkan perubahan AI</button>
+                        <button type="button" class="send" id="card-close">Tutup</button>
+                        <button type="button" class="send" id="card-save">Simpan</button>
+                    </div>
+                </dialog>
+                <dialog id="preview" style="margin:auto;width:min(760px,94vw);padding:14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);color:var(--text)">
+                    <div id="preview-info" style="font-size:13px;color:var(--muted);margin-bottom:8px"></div>
+                    <div id="preview-text" style="max-height:65vh;overflow:auto;margin-bottom:10px"></div>
+                    <div style="display:flex;gap:8px;justify-content:flex-end">
+                        <button type="button" class="send" id="preview-copy">Copy semua</button>
+                        <button type="button" class="send" id="preview-copy-chat">Copy tanya jawab</button>
+                        <button type="button" class="send" id="preview-close">Tutup</button>
+                        <button type="button" class="send" id="preview-send">Kirim</button>
+                    </div>
+                </dialog>
                 <div class="hint">Enter kirim &middot; Shift+Enter baris baru &middot; Riwayat dikirim utuh ke model yang menjawab, jadi pergantian model tetap melanjutkan percakapan ini.</div>
             </div>
         </div>
@@ -375,7 +423,7 @@
 <script>
 (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var state = { convs: [], projects: [], projectId: null, current: null, messages: [], sending: false, editMessageId: null, fileHash: null, fileOriginal: null, filePath: null };
+    var state = { convs: [], projects: [], projectId: null, tasks: [], tasksFor: null, current: null, messages: [], sending: false, editMessageId: null, fileHash: null, fileOriginal: null, filePath: null };
 
     /* ---------- API ---------- */
     function api(method, url, body) {
@@ -556,6 +604,7 @@
         var hasProject = state.projects.some(function (p) { return String(p.id) === String(state.projectId); });
         $('project-edit').disabled = !hasProject;
         $('project-delete').disabled = !hasProject;
+        loadTasks();   // daftar tugas mengikuti proyek yang sedang dipilih
     }
 
     /* ---------- Aksi ---------- */
@@ -671,6 +720,8 @@
     }
 
     function send() {
+        var override = state.override;
+        state.override = null;
         if (state.sending) { return; }
         var text = $('input').value.trim();
         if (!text) { return; }
@@ -707,10 +758,13 @@
             var payload = { content: text, task_type: $('task').value };
             if (state.filePath) { payload.file_path = state.filePath; }
             if ($('model').value) { payload.model_id = parseInt($('model').value, 10); }
+            payload.use_tools = $('use-tools').checked;
+            if (override) { payload.context = override; }
             return editingId
                 ? api('PATCH', '/api/conversations/' + id + '/messages/' + editingId, payload)
                 : api('POST', '/api/conversations/' + id + '/messages', payload);
         }).then(function (r) {
+            watchCard(state.projectId);
             if (editingId) {
                 state.messages = state.messages.slice(0, editingIndex).concat(r.messages);
                 state.editMessageId = null;
@@ -734,6 +788,100 @@
             renderThread();
             return loadList();
         });
+    }
+
+    var previewTools = 0;
+    var previewSaved = 0;
+
+    function readPreview() {
+        var messages = [];
+        $('preview-text').querySelectorAll('textarea').forEach(function (t) {
+            var role = t.getAttribute('data-role'), content = t.value.trim();
+            if (!content) { return; }
+            // Giliran pertama setelah system harus dari user (mis. Gemini).
+            if (role === 'assistant' && !messages.some(function (m) { return m.role === 'user'; })) { return; }
+            messages.push({ role: role, content: content });
+        });
+        return messages;
+    }
+
+    // Rumus sama dengan TokenEstimator: ceil(panjang / 4) + 4 per pesan, + 2.
+    function countPreview() {
+        var total = readPreview().reduce(function (sum, m) {
+            return sum + Math.ceil(Array.from(m.content).length / 4) + 4;
+        }, 2 + previewTools);
+        $('preview-info').textContent = 'Perkiraan ' + total + ' token. Riwayat dipadatkan: hemat ±' + previewSaved + ' token. Kosongkan kotak untuk membuang pesan itu.';
+    }
+
+    function copyText(text, button) {
+        var label = button.textContent;
+        navigator.clipboard.writeText(text).then(function () {
+            button.textContent = 'Tersalin';
+            setTimeout(function () { button.textContent = label; }, 1500);
+        }).catch(function () { window.alert('Gagal menyalin. Blok teksnya lalu tekan Ctrl+C.'); });
+    }
+
+    function joinBoxes(root) {
+        return Array.from(root.querySelectorAll('textarea')).map(function (t) {
+            return '### ' + t.getAttribute('data-role').toUpperCase() + '\n' + t.value;
+        }).join('\n\n');
+    }
+
+    // Satu blok buka/tutup berisi satu system prompt atau satu tanya jawab.
+    function previewBlock(title, messages, open) {
+        return '<details' + (open ? ' open' : '') + ' style="border:1px solid var(--border);border-radius:10px;padding:8px 10px;margin-bottom:10px">' +
+            '<summary style="cursor:pointer;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + esc(title) + '</summary>' +
+            '<div style="text-align:right"><button type="button" class="linkbtn" data-copy>Copy</button></div>' +
+            messages.map(function (m) {
+                return '<div style="font-size:12px;color:var(--muted)">' + esc(m.role.toUpperCase()) + '</div>' +
+                    '<textarea data-role="' + esc(m.role) + '" rows="' + (m.role === 'user' ? 3 : 8) + '" style="display:block;width:100%;margin-bottom:8px;padding:8px;border:1px solid var(--border);border-radius:8px;resize:vertical;font-size:13px">' + esc(m.content) + '</textarea>';
+            }).join('') + '</details>';
+    }
+
+    function renderPreview(messages) {
+        var system = [], pairs = [];
+        messages.forEach(function (m) {
+            if (m.role === 'system') { system.push(m); return; }
+            if (m.role === 'user' || !pairs.length) { pairs.push([]); }
+            pairs[pairs.length - 1].push(m);
+        });
+        return previewBlock('SYSTEM', system, false) + pairs.map(function (pair, i) {
+            var last = i === pairs.length - 1;
+            var title = (last ? 'Pertanyaan sekarang: ' : 'Tanya jawab ' + (i + 1) + ': ') + pair[0].content.replace(/\s+/g, ' ').slice(0, 70);
+            return previewBlock(title, pair, last);
+        }).join('');
+    }
+
+    function sendPreview() {
+        var messages = readPreview();
+        var last = messages[messages.length - 1];
+        if (!last || last.role !== 'user') { window.alert('Pertanyaan terakhir tidak boleh kosong.'); return; }
+        $('preview').close();
+        $('input').value = last.content;
+        state.override = messages;
+        send();
+    }
+
+    function preview() {
+        var text = $('input').value.trim();
+        if (!text || state.sending) { return; }
+        hideError();
+        var body = {
+            content: text,
+            conversation_id: state.current,
+            edit_message_id: state.editMessageId,
+            project_id: state.projectId || null,
+            include_personal: $('ctx-personal').checked,
+            use_tools: $('use-tools').checked
+        };
+        if (state.filePath) { body.file_path = state.filePath; }
+        api('POST', '/api/chat/preview', body).then(function (r) {
+            previewSaved = r.data.saved_tokens || 0;
+            $('preview-text').innerHTML = renderPreview(r.data.messages);
+            previewTools = r.data.tools.length ? Math.ceil(JSON.stringify(r.data.tools).length / 4) : 0;
+            countPreview();
+            $('preview').showModal();
+        }).catch(function (e) { showError(e.message); });
     }
 
     function loadModels() {
@@ -779,6 +927,14 @@
         if (panel.hidden || !c) { return; }
 
         var html = '';
+        if (c.project) {
+            html += '<h5>Proyek</h5><ul><li>' + esc(c.project.title) + ' \u2014 tujuan, ' + c.project.tasks +
+                    ' tugas, dan beberapa pesan dari percakapan proyek sebelumnya ikut dikirim.</li></ul>';
+            html += '<h5>Tugas yang dikirim ke model (total ' + c.project.tasks + ')</h5>' + (c.project.task_list && c.project.task_list.length
+                ? '<ul>' + c.project.task_list.map(function (t) { return '<li>[' + esc(t.status) + '] ' + esc(t.title) + '</li>'; }).join('') + '</ul>'
+                : '<div>Belum ada tugas.</div>');
+            html += '<h5>Riwayat</h5><ul><li>Beberapa pesan dari percakapan proyek ini yang lain ikut dikirim sebagai konteks lama.</li></ul>';
+        }
         CTX_ORDER.forEach(function (k) {
             var rows = c.items.filter(function (i) { return i.category === k; });
             if (!rows.length) { return; }
@@ -791,6 +947,57 @@
                 '<a href="/memory">Kelola memori</a></div>';
         panel.innerHTML = html;
     }
+
+    /* ---------- Tugas proyek ---------- */
+    var TASK_LABEL = { proposed: 'Diusulkan', approved: 'Disetujui', in_progress: 'Dikerjakan', paused: 'Dijeda', deferred: 'Ditunda', cancelled: 'Dibatalkan', done: 'Selesai' };
+    function taskStatus(t) { return t.status; }   // status diubah di halaman /tasks (aksi + timer)
+
+    function renderTasks() {
+        var box = $('tasks');
+        box.hidden = !state.projectId;
+        if (!state.projectId) { return; }
+        var done = state.tasks.filter(function (t) { return taskStatus(t) === 'done'; }).length;
+        $('tasks-summary').textContent = 'Tugas proyek' + (state.tasks.length ? ' (' + done + '/' + state.tasks.length + ' selesai)' : '');
+        $('tasks-list').innerHTML = state.tasks.length ? state.tasks.map(function (t) {
+            var st = taskStatus(t);
+            return '<div class="task' + (st === 'done' ? ' done' : '') + '" data-tid="' + t.id + '">' +
+                   '<span class="tbadge" title="Ubah status di halaman Tugas">' + esc(TASK_LABEL[st] || st) + '</span>' +
+                   '<span class="tt" title="' + esc(t.title) + '">' + esc(t.title) + '</span>' +
+                   '<button type="button" class="tdel" data-tdel="' + t.id + '" title="Hapus tugas">&times;</button></div>';
+        }).join('') : '<div class="tasks-empty">Belum ada tugas. Tulis satu di bawah.</div>';
+    }
+
+    function loadTasks(force) {
+        var pid = state.projectId;
+        if (!pid) { state.tasks = []; state.tasksFor = null; renderTasks(); return Promise.resolve(); }
+        if (!force && state.tasksFor === pid) { renderTasks(); return Promise.resolve(); }
+        return api('GET', '/api/projects/' + pid + '/tasks').then(function (r) {
+            if (state.projectId !== pid) { return; }   // pengguna sudah pindah proyek
+            state.tasks = (r.data || []).slice().sort(function (a, b) { return a.id - b.id; });
+            state.tasksFor = pid;
+            renderTasks();
+        }).catch(function () { /* tugas gagal dimuat: chat tetap bisa dipakai */ });
+    }
+
+    $('task-new').addEventListener('keydown', function (e) {
+        if (e.key !== 'Enter' || e.isComposing) { return; }
+        e.preventDefault();
+        var title = this.value.trim();
+        if (!title || !state.projectId) { return; }
+        var input = this;
+        input.disabled = true;
+        api('POST', '/api/projects/' + state.projectId + '/tasks', { title: title }).then(function () {
+            input.value = '';
+            return loadTasks(true);
+        }).catch(function (err) { showError(err.message); }).then(function () { input.disabled = false; input.focus(); });
+    });
+    $('tasks-list').addEventListener('click', function (e) {
+        var del = e.target.closest('[data-tdel]');
+        if (!del || !window.confirm('Hapus tugas ini?')) { return; }
+        api('DELETE', '/api/tasks/' + del.getAttribute('data-tdel'))
+            .then(function () { return loadTasks(true); })
+            .catch(function (err) { showError(err.message); });
+    });
 
     /* ---------- Event ---------- */
     $('model').addEventListener('change', function () {
@@ -910,6 +1117,96 @@
     });
 
     $('send').addEventListener('click', send);
+    var cardFields = { goal: 'Tujuan keseluruhan', done: 'Sudah selesai', doing: 'Sedang dikerjakan', next: 'Berikutnya', decisions: 'Keputusan penting' };
+    var cardProject = null;
+
+    function openCard() {
+        if (!state.projectId) { window.alert('Pilih proyek dulu. Kartu konteks disimpan per proyek.'); return; }
+        hideError();
+        cardProject = state.projectId;
+        api('GET', '/api/projects/' + cardProject + '/context-card').then(function (r) {
+            $('card-info').textContent = r.saved ? 'Kartu konteks tersimpan.' : 'Draf dari tujuan dan tugas proyek. Belum disimpan.';
+            $('card-fields').innerHTML = Object.keys(cardFields).map(function (key) {
+                return '<label style="display:block;font-size:13px;font-weight:600">' + cardFields[key] +
+                    '<textarea data-card="' + key + '" maxlength="2000" rows="3" style="display:block;width:100%;margin:4px 0 10px;padding:8px;border:1px solid var(--border);border-radius:8px;resize:vertical;font-size:13px;font-weight:400"></textarea></label>';
+            }).join('');
+            $('card-fields').querySelectorAll('textarea').forEach(function (t) {
+                var key = t.getAttribute('data-card');
+                t.value = r.data[key] || '';
+                // Tandai isian yang diubah otomatis oleh evaluasi terakhir.
+                if (r.previous && (r.previous[key] || '') !== t.value) {
+                    t.style.borderColor = '#d97706';
+                    t.parentNode.insertBefore(document.createTextNode(' (diubah AI)'), t);
+                }
+            });
+            $('card-undo').hidden = !r.previous;
+            if (!$('card').open) { $('card').showModal(); watchCard(cardProject); }
+        }).catch(function (e) { showError(e.message); });
+    }
+
+    function saveCard() {
+        var body = {};
+        $('card-fields').querySelectorAll('textarea').forEach(function (t) { body[t.getAttribute('data-card')] = t.value; });
+        api('PUT', '/api/projects/' + cardProject + '/context-card', body).then(function () {
+            $('card').close();
+        }).catch(function (e) { window.alert(e.message); });
+    }
+
+    var cardTimer = null;
+
+    // Tanya status evaluasi tiap 5 detik sampai selesai (maks. sekitar 15 menit).
+    function watchCard(projectId) {
+        clearTimeout(cardTimer);
+        $('card-status').textContent = '';
+        if (!projectId) { $('card-status').textContent = 'Kartu: tidak aktif, chat ini di luar proyek.'; return; }
+        var started = Date.now();
+        var texts = {
+            queued: '⏳ Menunggu giliran evaluasi', running: '⏳ Ollama masih memproses kartu',
+            updated: '✅ Selesai: kartu diperbarui. Klik Kartu untuk melihat.', unchanged: '✅ Selesai: kartu tidak berubah.',
+            skipped: '✅ Selesai: evaluasi dilewati.', failed: '❌ Evaluasi kartu gagal. Cek log worker.'
+        };
+        var tries = 0;
+        (function poll() {
+            api('GET', '/api/projects/' + projectId + '/context-card/status').then(function (r) {
+                var busy = r.status === 'queued' || r.status === 'running';
+                var text = texts[r.status] || 'Kartu: belum ada evaluasi.';
+                if (busy) { text += ' (' + Math.round((Date.now() - started) / 1000) + ' detik)…'; }
+                $('card-status').textContent = text;
+                if ($('card').open) { $('card-info').textContent = text; }
+                if (busy && ++tries < 180) { cardTimer = setTimeout(poll, 5000); }
+                // Isian tidak dimuat ulang otomatis agar editan yang belum disimpan tidak hilang.
+                if (r.status === 'updated' && tries > 0 && $('card').open) { $('card-info').textContent = '✅ Kartu diperbarui. Tutup lalu buka lagi untuk melihat.'; }
+            }).catch(function () { $('card-status').textContent = 'Kartu: status tidak bisa diambil.'; });
+        })();
+    }
+
+    function undoCard() {
+        api('POST', '/api/projects/' + cardProject + '/context-card/undo', {}).then(function () {
+            openCard();
+        }).catch(function (e) { window.alert(e.message); });
+    }
+
+    $('card-undo').addEventListener('click', undoCard);
+    $('card-open').addEventListener('click', openCard);
+    $('card-close').addEventListener('click', function () { $('card').close(); });
+    $('card-save').addEventListener('click', saveCard);
+    $('create').addEventListener('click', preview);
+    $('preview-close').addEventListener('click', function () { $('preview').close(); });
+    $('preview-send').addEventListener('click', sendPreview);
+    $('preview-text').addEventListener('input', countPreview);
+    $('preview-text').addEventListener('click', function (e) {
+        var button = e.target.closest('[data-copy]');
+        if (button) { copyText(joinBoxes(button.closest('details')), button); }
+    });
+    $('preview-copy').addEventListener('click', function () {
+        copyText(joinBoxes($('preview-text')), this);
+    });
+    $('preview-copy-chat').addEventListener('click', function () {
+        var chat = Array.from($('preview-text').querySelectorAll('textarea:not([data-role="system"])')).map(function (t) {
+            return '### ' + t.getAttribute('data-role').toUpperCase() + '\n' + t.value;
+        }).join('\n\n');
+        copyText(chat, this);
+    });
     $('cancel-edit').addEventListener('click', cancelEdit);
     $('new-chat').addEventListener('click', newChat);
     $('input').addEventListener('input', autosize);

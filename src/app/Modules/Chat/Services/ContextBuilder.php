@@ -5,6 +5,8 @@ namespace App\Modules\Chat\Services;
 use App\Modules\AIGateway\Services\TokenEstimator;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Memory\Models\Memory;
+use App\Modules\Projects\Models\ProjectTask;
+use Illuminate\Support\Collection;
 
 /**
  * Merakit konteks dari memori pengguna untuk disisipkan ke system prompt chat.
@@ -27,6 +29,19 @@ class ContextBuilder
     ];
 
     public function __construct(protected TokenEstimator $estimator) {}
+
+    /**
+     * Tugas proyek yang dikirim ke model (terbaru dulu, dibatasi). Dipakai ChatService DAN panel "Konteks",
+     * sehingga yang dilihat pengguna sama persis dengan yang diterima model.
+     */
+    public function projectTasks(int $projectId, int $limit = 12): Collection
+    {
+        return ProjectTask::query()
+            ->where('project_id', $projectId)
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get(['id', 'title', 'status']);
+    }
 
     /**
      * @param  bool|null  $includePersonal  null = ikuti pengaturan percakapan (default false)

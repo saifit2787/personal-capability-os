@@ -14,6 +14,7 @@ class ExampleTest extends TestCase
     {
         $response = $this->get('/');
 
-        $response->assertStatus(200);
+        // Halaman awal memang dialihkan ke login (routes/web.php).
+        $response->assertRedirect('/login');
     }
 }

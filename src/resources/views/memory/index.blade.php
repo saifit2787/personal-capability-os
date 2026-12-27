@@ -166,6 +166,7 @@
     </div>
     <nav class="nav">
         <a href="/chat">Chat</a>
+        <a href="/tasks">Tugas</a>
         <a href="/memory" class="on">Memori</a>
         <a href="/ai-dashboard">Dashboard AI</a>
     </nav>

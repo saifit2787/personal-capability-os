@@ -59,15 +59,23 @@ Route::middleware('pcos')->group(function () {
 
 Route::middleware('pcos')->group(function () {
     Route::apiResource('projects', ProjectController::class);
+    Route::get('/projects/{project}/context-card', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'show']);
+    Route::put('/projects/{project}/context-card', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'update']);
+    Route::post('/projects/{project}/context-card/undo', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'undo']);
+    Route::get('/projects/{project}/context-card/status', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'status']);
     Route::get('/projects/{project}/tasks', [ProjectTaskController::class, 'index']);
     Route::post('/projects/{project}/tasks', [ProjectTaskController::class, 'store']);
     Route::patch('/tasks/{task}', [ProjectTaskController::class, 'update']);
     Route::delete('/tasks/{task}', [ProjectTaskController::class, 'destroy']);
+    Route::get('/tasks', [ProjectTaskController::class, 'all']);
+    Route::post('/tasks/{task}/{action}', [ProjectTaskController::class, 'transition'])
+        ->where('action', 'approve|start|pause|defer|cancel|complete|reopen');
 
     Route::apiResource('memories', MemoryController::class);
 
     Route::get('/chat/models', [ChatController::class, 'models']);
     Route::get('/chat/context', [ChatController::class, 'context']);
+    Route::post('/chat/preview', [ChatController::class, 'preview']);
     Route::post('/chat/files/read', [ChatController::class, 'readFile']);
     Route::put('/chat/files/apply', [ChatController::class, 'applyFile']);
     Route::apiResource('conversations', ChatController::class);
