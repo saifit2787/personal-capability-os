@@ -49,7 +49,7 @@ untuk menambah AI baru maka
     untu login phpmyadmin lihat user dan passwordnya di .env
 5. lalu restart docker 
     docker compose restart app worker
-5. cek di browser 
+6. cek di browser 
     http://localhost:8088/chat
     di bagian tulis pesan cek model yg ditambahkan ud muncul blm
             
