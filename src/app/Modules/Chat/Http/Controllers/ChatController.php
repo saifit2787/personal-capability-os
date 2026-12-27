@@ -3,18 +3,21 @@
 namespace App\Modules\Chat\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\AIGateway\Services\ModelRouter;
+use App\Modules\AIGateway\Services\ProjectFileTools;
+use App\Modules\AIGateway\Services\TokenEstimator;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Services\ChatService;
 use App\Modules\Chat\Services\ContextBuilder;
 use App\Modules\Projects\Models\Project;
 use App\Services\ProjectContextService;
-use InvalidArgumentException;
-use RuntimeException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 class ChatController extends Controller
@@ -24,7 +27,7 @@ class ChatController extends Controller
     /**
      * GET /api/chat/models — model aktif yang provider-nya punya API key (bisa dipilih di UI chat).
      */
-    public function models(): JsonResponse
+    public function models(ModelRouter $router): JsonResponse
     {
         $models = DB::table('ai_models')
             ->join('ai_providers', 'ai_models.provider_id', '=', 'ai_providers.id')
@@ -34,12 +37,18 @@ class ChatController extends Controller
             ->orderBy('ai_models.id')
             ->get([
                 'ai_models.id',
+                'ai_providers.id as provider_id',
                 'ai_providers.name as provider',
                 'ai_models.model_key',
                 'ai_models.capability_tier',
                 'ai_models.is_free',
             ])
-            ->filter(fn ($m) => filled(config("ai.providers.{$m->provider}.api_key")))
+            ->filter(fn ($m) => $router->hasUsableKey($m->provider, (int) $m->provider_id))
+            ->map(function ($m) {
+                unset($m->provider_id);
+
+                return $m;
+            })
             ->values();
 
         return response()->json(['data' => $models]);
@@ -57,13 +66,33 @@ class ChatController extends Controller
             'include_personal' => ['nullable', 'boolean'],
         ]);
 
-        $conversation = $request->filled('conversation_id')
-            ? Conversation::find($request->integer('conversation_id'))
-            : ($request->filled('project_id') ? new Conversation(['project_id' => $request->integer('project_id')]) : null);
+        $conversation = null;
+        $include = $request->boolean('include_personal');
 
-        $include = $conversation ? null : $request->boolean('include_personal');
+        if ($request->filled('conversation_id')) {
+            // Percakapan tersimpan: ikuti pengaturannya sendiri (include_personal milik percakapan).
+            $conversation = Conversation::find($request->integer('conversation_id'));
+            $include = null;
+        } elseif ($request->filled('project_id')) {
+            // Percakapan baru di dalam proyek: pratinjau harus memakai pilihan kotak centang saat ini.
+            $conversation = new Conversation(['project_id' => $request->integer('project_id')]);
+        }
 
-        return response()->json(['data' => $builder->memoryContext($conversation, $include)]);
+        $data = $builder->memoryContext($conversation, $include);
+
+        // Blok proyek (tujuan, tugas, percakapan sebelumnya) juga dikirim ke model, jadi ditampilkan.
+        if (! empty($data['project_id']) && $project = Project::find($data['project_id'])) {
+            $data['project'] = [
+                'id' => $project->id,
+                'title' => $project->title,
+                'tasks' => $project->tasks()->count(),
+                // Persis yang dikirim ke model (urut lama ke baru, sama seperti di sidebar).
+                'task_list' => $builder->projectTasks($project->id)->reverse()->values()
+                    ->map(fn ($t) => ['status' => $t->status, 'title' => $t->title]),
+            ];
+        }
+
+        return response()->json(['data' => $data]);
     }
 
     /**
@@ -163,6 +192,71 @@ class ChatController extends Controller
     }
 
     /**
+     * POST /api/chat/preview — konteks lengkap yang AKAN dikirim. Tidak memanggil AI.
+     * Data disimulasikan dalam transaksi lalu di-rollback.
+     */
+    public function preview(Request $request, ChatService $chat, ProjectContextService $files): JsonResponse
+    {
+        $validated = $request->validate([
+            'content' => ['required', 'string', 'max:20000'],
+            'conversation_id' => ['nullable', 'integer', 'exists:conversations,id'],
+            'edit_message_id' => ['nullable', 'integer'],
+            'project_id' => ['nullable', 'integer', 'exists:projects,id'],
+            'include_personal' => ['nullable', 'boolean'],
+            'file_path' => ['nullable', 'string', 'max:500'],
+            'use_tools' => ['nullable', 'boolean'],
+        ]);
+
+        DB::beginTransaction();
+        try {
+            $fileContext = null;
+            if (! empty($validated['file_path'])) {
+                $fileContent = $files->getFileContent($validated['file_path']);
+                if ($fileContent === null) {
+                    return response()->json(['status' => 'not_found', 'message' => 'File konteks tidak ditemukan.'], 404);
+                }
+                $fileContext = ['path' => $validated['file_path'], 'content' => $fileContent, 'sha256' => hash('sha256', $fileContent)];
+            }
+
+            $conversation = ! empty($validated['conversation_id'])
+                ? Conversation::findOrFail($validated['conversation_id'])
+                : Conversation::create([
+                    'project_id' => $validated['project_id'] ?? null,
+                    'include_personal' => (bool) ($validated['include_personal'] ?? false),
+                ])->fresh();
+
+            if (! empty($validated['edit_message_id'])) {
+                $message = $conversation->messages()->whereKey($validated['edit_message_id'])->firstOrFail();
+                $message->content = $validated['content'];
+                $message->save();
+                $conversation->messages()->where('id', '>', $message->id)->delete();
+            } else {
+                $conversation->messages()->create(['role' => 'user', 'content' => $validated['content']]);
+            }
+
+            $messages = $chat->buildContext($conversation, $fileContext);
+
+            // Riwayat utuh dibanding riwayat yang benar-benar dikirim.
+            $estimator = app(TokenEstimator::class);
+            $tokens = fn ($items) => collect($items)->sum(fn ($m) => $estimator->estimateText((string) data_get($m, 'content')) + 4);
+            $saved = max(0, $tokens($conversation->messages()->get(['content']))
+                - $tokens(collect($messages)->where('role', '!=', 'system')));
+
+            return response()->json(['data' => [
+                'messages' => $messages,
+                'saved_tokens' => $saved,
+                'tools' => empty($validated['use_tools'])
+                    ? []
+                    : app(ProjectFileTools::class)->definitions(),
+            ]]);
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
+        } finally {
+            DB::rollBack();
+        }
+    }
+
+    /**
      * POST /api/conversations/{id}/messages
      */
     public function send(Request $request, Conversation $conversation, ChatService $chat): JsonResponse
@@ -173,9 +267,13 @@ class ChatController extends Controller
             'priority' => ['nullable', Rule::in(['low', 'normal', 'high'])],
             'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
             'file_path' => ['nullable', 'string', 'max:500'],
+            'use_tools' => ['nullable', 'boolean'],
+            'context' => ['nullable', 'array', 'max:400'],
+            'context.*.role' => ['required', Rule::in(['system', 'user', 'assistant'])],
+            'context.*.content' => ['required', 'string'],
         ]);
 
-        set_time_limit(180);
+        set_time_limit(1200);
         $modelId = $validated['model_id'] ?? null;
 
         try {
@@ -199,6 +297,8 @@ class ChatController extends Controller
                 $validated['priority'] ?? 'normal',
                 $modelId,
                 $fileContext,
+                (bool) ($validated['use_tools'] ?? false),
+                $validated['context'] ?? null,
             );
         } catch (Throwable $e) {
             $prefix = $modelId
@@ -207,7 +307,7 @@ class ChatController extends Controller
 
             return response()->json([
                 'status' => 'failed',
-                'message' => $prefix . $this->safeError($e),
+                'message' => $prefix.($this->friendlyError($e) ?? $this->safeError($e)),
             ], 502);
         }
 
@@ -220,12 +320,18 @@ class ChatController extends Controller
 
     public function editMessage(Request $request, Conversation $conversation, int $message, ChatService $chat): JsonResponse
     {
+        set_time_limit(1200);
+
         $validated = $request->validate([
             'content' => ['required', 'string', 'max:20000'],
             'task_type' => ['nullable', Rule::in(self::TASK_TYPES)],
             'priority' => ['nullable', Rule::in(['low', 'normal', 'high'])],
             'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
             'file_path' => ['nullable', 'string', 'max:500'],
+            'use_tools' => ['nullable', 'boolean'],
+            'context' => ['nullable', 'array', 'max:400'],
+            'context.*.role' => ['required', Rule::in(['system', 'user', 'assistant'])],
+            'context.*.content' => ['required', 'string'],
         ]);
         $userMessage = $conversation->messages()->whereKey($message)->firstOrFail();
 
@@ -233,7 +339,9 @@ class ChatController extends Controller
             $fileContext = null;
             if (! empty($validated['file_path'])) {
                 $fileContent = app(ProjectContextService::class)->getFileContent($validated['file_path']);
-                if ($fileContent === null) return response()->json(['status' => 'not_found', 'message' => 'File konteks tidak ditemukan.'], 404);
+                if ($fileContent === null) {
+                    return response()->json(['status' => 'not_found', 'message' => 'File konteks tidak ditemukan.'], 404);
+                }
                 $fileContext = ['path' => $validated['file_path'], 'content' => $fileContent, 'sha256' => hash('sha256', $fileContent)];
             }
             [$editedMessage, $assistantMessage] = $chat->editAndReply(
@@ -244,9 +352,11 @@ class ChatController extends Controller
                 $validated['priority'] ?? 'normal',
                 $validated['model_id'] ?? null,
                 $fileContext,
+                (bool) ($validated['use_tools'] ?? false),
+                $validated['context'] ?? null,
             );
         } catch (Throwable $e) {
-            return response()->json(['status' => 'failed', 'message' => 'Gagal membuat ulang jawaban. ' . $this->safeError($e)], 502);
+            return response()->json(['status' => 'failed', 'message' => 'Gagal membuat ulang jawaban. '.($this->friendlyError($e) ?? $this->safeError($e))], 502);
         }
 
         return response()->json(['status' => 'ok', 'messages' => [$editedMessage, $assistantMessage]]);
@@ -273,7 +383,7 @@ class ChatController extends Controller
                 'content' => $content,
                 'sha256' => hash('sha256', $content),
             ]]);
-        } catch (InvalidArgumentException | RuntimeException $e) {
+        } catch (InvalidArgumentException|RuntimeException $e) {
             return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
         }
     }
@@ -308,14 +418,41 @@ class ChatController extends Controller
                 'path' => $validated['path'],
                 'sha256' => hash('sha256', $validated['content']),
             ]]);
-        } catch (InvalidArgumentException | RuntimeException $e) {
+        } catch (InvalidArgumentException|RuntimeException $e) {
             return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
         }
+    }
+
+    /**
+     * Ubah error rate limit (429) provider menjadi pesan singkat yang bisa ditindaklanjuti.
+     */
+    protected function friendlyError(Throwable $e): ?string
+    {
+        $message = $e->getMessage();
+
+        if (! str_contains($message, '(429)') && stripos($message, 'rate limit') === false) {
+            return null;
+        }
+
+        $wait = preg_match('/try again in ([0-9.]+)s/i', $message, $m)
+            ? ' Coba lagi dalam sekitar '.(int) ceil((float) $m[1]).' detik.'
+            : '';
+
+        return 'Batas pemakaian (rate limit) provider tercapai.'.$wait;
     }
 
     protected function safeError(Throwable $e): string
     {
         $message = preg_replace('/([?&]key=)[^&\s"\']+/i', '$1***', $e->getMessage());
+
+        // Batas pemakaian provider (HTTP 429): tampilkan pesan ringkas beserta lama menunggu.
+        if (str_contains((string) $message, '(429)') || stripos((string) $message, 'rate limit') !== false) {
+            $wait = preg_match('/try again in ([0-9.]+)\s*s/i', (string) $message, $m)
+                ? ' Coba lagi dalam sekitar '.(int) ceil((float) $m[1]).' detik.'
+                : '';
+
+            return 'Batas pemakaian (rate limit) provider tercapai.'.$wait;
+        }
 
         return Str::limit((string) $message, 300);
     }

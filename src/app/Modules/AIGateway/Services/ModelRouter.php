@@ -5,6 +5,7 @@ namespace App\Modules\AIGateway\Services;
 use App\Modules\AIGateway\Contracts\AIProviderInterface;
 use App\Modules\AIGateway\DTO\AIRequest;
 use App\Modules\AIGateway\DTO\AIResponse;
+use App\Modules\AIGateway\Models\AIProviderKey;
 use App\Modules\AIGateway\Providers\GeminiProvider;
 use App\Modules\AIGateway\Providers\MockProvider;
 use App\Modules\AIGateway\Providers\OpenAICompatibleProvider;
@@ -12,8 +13,10 @@ use App\Modules\AIGateway\Providers\OpenAIProvider;
 use App\Modules\AIGateway\Providers\OpenCodeProvider;
 use App\Modules\AIGateway\Providers\OpenRouterProvider;
 use App\Modules\AIResourceManager\Services\BudgetAllocator;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
+use RuntimeException;
 use Throwable;
 
 class ModelRouter
@@ -34,6 +37,10 @@ class ModelRouter
             return [[
                 'provider_id' => null,
                 'provider_name' => 'mock',
+                'provider_driver' => 'mock',
+                'provider_base_url' => null,
+                'provider_timeout' => null,
+                'provider_priority' => 0,
                 'model_id' => null,
                 'model_key' => 'mock-model',
                 'capability_tier' => 'standard',
@@ -59,6 +66,9 @@ class ModelRouter
             ->select([
                 'ai_providers.id as provider_id',
                 'ai_providers.name as provider_name',
+                'ai_providers.driver as provider_driver',
+                'ai_providers.base_url as provider_base_url',
+                'ai_providers.timeout as provider_timeout',
                 'ai_providers.priority as provider_priority',
                 'ai_models.id as model_id',
                 'ai_models.model_key',
@@ -75,14 +85,22 @@ class ModelRouter
 
                 // Provider default (AI_DEFAULT_PROVIDER) selalu dicoba lebih dulu
                 $defaultBonus = $row->provider_name === config('ai.default') ? -10000 : 0;
+                // Model lokal CPU menjadi fallback terakhir supaya chat tidak tertahan lama.
+                $localPenalty = $row->provider_name === 'mistral_local' ? 100000 : 0;
 
-                return $defaultBonus + ($tierScore * 100) + ($costPenalty * 10) + $row->provider_priority;
+                return $defaultBonus + $localPenalty + ($tierScore * 100) + ($costPenalty * 10) + $row->provider_priority;
             })
             ->values()
             ->all();
 
         if (! empty($candidates)) {
             return array_map(fn ($row) => (array) $row, $candidates);
+        }
+
+        // Fallback ke config/.env HANYA jika tabel provider/model belum berisi data sama sekali
+        // (mis. seeder belum dijalankan). Jika sudah berisi, hormati is_active & anggaran dari DB.
+        if (DB::table('ai_providers')->exists() && DB::table('ai_models')->exists()) {
+            return [];
         }
 
         // Fallback ke config/ai.php jika tabel ai_providers/ai_models belum diisi seeder.
@@ -95,6 +113,10 @@ class ModelRouter
         return array_map(fn (string $name) => [
             'provider_id' => null,
             'provider_name' => $name,
+            'provider_driver' => config("ai.providers.{$name}.driver"),
+            'provider_base_url' => config("ai.providers.{$name}.base_url"),
+            'provider_timeout' => config("ai.providers.{$name}.timeout"),
+            'provider_priority' => 100,
             'model_id' => null,
             'model_key' => config("ai.providers.{$name}.model"),
             'capability_tier' => 'standard',
@@ -115,6 +137,9 @@ class ModelRouter
             ->select([
                 'ai_providers.id as provider_id',
                 'ai_providers.name as provider_name',
+                'ai_providers.driver as provider_driver',
+                'ai_providers.base_url as provider_base_url',
+                'ai_providers.timeout as provider_timeout',
                 'ai_providers.priority as provider_priority',
                 'ai_models.id as model_id',
                 'ai_models.model_key',
@@ -134,6 +159,75 @@ class ModelRouter
         }
 
         return [(array) $row];
+    }
+
+    /**
+     * Pilih API key dari database: is_active = true, tidak sedang cooldown,
+     * urut priority lalu id. Jika provider belum punya baris key sama sekali,
+     * pakai api_key .env/config sebagai fallback cadangan sementara.
+     */
+    public function resolveApiKey(?int $providerId, string $providerName): ?string
+    {
+        if ($providerId !== null) {
+            $keys = AIProviderKey::query()
+                ->where('provider_id', $providerId)
+                ->orderBy('priority')
+                ->orderBy('id')
+                ->get();
+
+            if ($keys->isNotEmpty()) {
+                $available = $keys->first(
+                    fn (AIProviderKey $key) => $key->is_active && ! $key->isInCooldown()
+                );
+
+                try {
+                    return $available?->api_key;
+                } catch (DecryptException) {
+                    return null;
+                }
+            }
+        }
+
+        $envKey = config("ai.providers.{$providerName}.api_key");
+
+        return filled($envKey) ? (string) $envKey : null;
+    }
+
+    /** Apakah provider punya key yang bisa dipakai (DB atau fallback .env). */
+    public function hasUsableKey(string $providerName, ?int $providerId = null): bool
+    {
+        return filled($this->resolveApiKey($providerId, $providerName));
+    }
+
+    /**
+     * Rakit konfigurasi adapter: kolom provider dari DB menang, kolom kosong
+     * jatuh ke config/ai.php (.env).
+     */
+    protected function providerConfig(array $candidate, ?string $apiKey): array
+    {
+        $name = (string) $candidate['provider_name'];
+        $config = (array) config("ai.providers.{$name}", []);
+
+        if (filled($candidate['provider_driver'] ?? null)) {
+            $config['driver'] = $candidate['provider_driver'];
+        }
+
+        if (filled($candidate['provider_base_url'] ?? null)) {
+            $config['base_url'] = $candidate['provider_base_url'];
+        }
+
+        if (filled($candidate['provider_timeout'] ?? null)) {
+            $config['timeout'] = (int) $candidate['provider_timeout'];
+        }
+
+        if (filled($candidate['model_key'] ?? null)) {
+            $config['model'] = $candidate['model_key'];
+        }
+
+        // Key sudah ditentukan resolveApiKey(): DB, fallback .env, atau null.
+        $config['api_key'] = $apiKey;
+
+        return $config;
     }
 
     /**
@@ -162,7 +256,14 @@ class ModelRouter
             $start = hrtime(true);
 
             try {
-                $adapter = $this->makeProvider($providerName);
+                $apiKey = $this->resolveApiKey($candidate['provider_id'] ?? null, $providerName);
+                $providerConfig = $this->providerConfig($candidate, $apiKey);
+
+                if (($providerConfig['driver'] ?? null) !== 'mock' && blank($apiKey)) {
+                    throw new RuntimeException("API key untuk provider [{$providerName}] tidak tersedia (nonaktif, cooldown, atau belum diisi).");
+                }
+
+                $adapter = $this->makeProvider($providerName, $providerConfig);
                 $providerTools = $adapter->supportsTools() ? $request->tools : [];
 
                 $routedRequest = new AIRequest(
@@ -190,7 +291,9 @@ class ModelRouter
                         tools: $routedRequest->tools,
                     );
                     $response = $adapter->generate($turnRequest);
-                    if ($response->toolCalls === [] || $routedRequest->tools === []) break;
+                    if ($response->toolCalls === [] || $routedRequest->tools === []) {
+                        break;
+                    }
                     $messages[] = $response->raw['choices'][0]['message'] ?? ['role' => 'assistant', 'content' => $response->content];
                     foreach ($response->toolCalls as $call) {
                         $function = $call['function'] ?? [];
@@ -203,6 +306,8 @@ class ModelRouter
                 if ($response === null || $response->toolCalls !== []) {
                     throw new InvalidArgumentException('Model melampaui batas siklus tool call.');
                 }
+
+                $response = $this->continueIncompleteResponse($adapter, $routedRequest, $messages, $response);
 
                 $this->usageTracker->recordSuccess(
                     request: $routedRequest,
@@ -234,23 +339,112 @@ class ModelRouter
         throw $lastException;
     }
 
-    protected function makeProvider(string $name): AIProviderInterface
-    {
-        $config = config("ai.providers.{$name}");
+    /** Minta provider menyelesaikan jawaban yang berhenti di batas token atau tengah kalimat. */
+    protected function continueIncompleteResponse(
+        AIProviderInterface $adapter,
+        AIRequest $request,
+        array $messages,
+        AIResponse $response,
+    ): AIResponse {
+        $content = trim($response->content);
+        $actualTokens = $response->actualTokens;
+        $estimatedTokens = $response->estimatedTokens;
+        $promptTokens = $response->promptTokens;
+        $completionTokens = $response->completionTokens;
+        $latencyMs = $response->latencyMs;
+        $wasActual = $response->sourceType === 'actual';
 
-        if (! $config) {
-            throw new InvalidArgumentException("Konfigurasi provider [{$name}] tidak ditemukan di config/ai.php.");
+        for ($attempt = 0; $attempt < 2 && $this->responseLooksIncomplete($content, $response->raw); $attempt++) {
+            $continuationMessages = [
+                ...$messages,
+                ['role' => 'assistant', 'content' => $content],
+                ['role' => 'user', 'content' => 'Jawabanmu berhenti sebelum selesai. Lanjutkan tepat dari bagian terakhir tanpa mengulang isi yang sudah ditulis, lalu tuntaskan jawaban dengan lengkap.'],
+            ];
+
+            $continuation = $adapter->generate(new AIRequest(
+                messages: $continuationMessages,
+                taskType: $request->taskType,
+                priority: $request->priority,
+                model: $request->model,
+                temperature: $request->temperature,
+                maxTokens: $request->maxTokens,
+                metadata: $request->metadata,
+            ));
+
+            if (trim($continuation->content) === '' || $continuation->toolCalls !== []) {
+                break;
+            }
+
+            $content .= (preg_match('/\s$/u', $content) ? '' : ' ').ltrim($continuation->content);
+            if ($actualTokens !== null && $continuation->actualTokens !== null) {
+                $actualTokens += $continuation->actualTokens;
+            } else {
+                $actualTokens = null;
+            }
+            $estimatedTokens += $continuation->estimatedTokens;
+            $promptTokens += $continuation->promptTokens;
+            $completionTokens += $continuation->completionTokens;
+            $latencyMs += $continuation->latencyMs;
+            $wasActual = $wasActual && $continuation->sourceType === 'actual';
+            $response = $continuation;
+        }
+
+        return new AIResponse(
+            provider: $response->provider,
+            model: $response->model,
+            content: $content,
+            actualTokens: $actualTokens,
+            estimatedTokens: $estimatedTokens,
+            sourceType: $wasActual ? 'actual' : 'estimated',
+            promptTokens: $promptTokens,
+            completionTokens: $completionTokens,
+            latencyMs: $latencyMs,
+            raw: $response->raw,
+        );
+    }
+
+    protected function responseLooksIncomplete(string $content, array $raw): bool
+    {
+        $finishReason = strtoupper((string) (
+            $raw['choices'][0]['finish_reason']
+            ?? $raw['candidates'][0]['finishReason']
+            ?? ''
+        ));
+
+        if (in_array($finishReason, ['LENGTH', 'MAX_TOKENS', 'MAX_OUTPUT_TOKENS'], true)) {
+            return true;
+        }
+
+        $content = rtrim($content);
+        if ($content === '' || preg_match('/(?:```|~~~)\s*$/u', $content)) {
+            return false;
+        }
+
+        // Guard untuk provider yang menghentikan teks tanpa memberi finish reason.
+        return mb_strlen($content) >= 80
+            && preg_match('/[\pL\pN]$/u', $content) === 1;
+    }
+
+    protected function makeProvider(string $name, array $config): AIProviderInterface
+    {
+        $driver = $config['driver'] ?? null;
+
+        if ($driver === 'mock' || $name === 'mock') {
+            return new MockProvider;
+        }
+
+        // Driver dari DB menentukan protokol; nama khusus tetap memakai adapter khususnya.
+        if ($driver === 'gemini') {
+            return new GeminiProvider($config);
         }
 
         return match ($name) {
-            'mock' => new MockProvider(),
             'openrouter' => new OpenRouterProvider($config),
-            'gemini' => new GeminiProvider($config),
             'openai' => new OpenAIProvider($config),
             'opencode' => new OpenCodeProvider($config),
-            default => ($config['driver'] ?? null) === 'openai_compatible'
+            default => $driver === 'openai_compatible'
                 ? new OpenAICompatibleProvider($name, $config)
-                : throw new InvalidArgumentException("Adapter untuk [{$name}] belum tersedia. Pakai 'driver' => 'openai_compatible' di config/ai.php jika API-nya berformat OpenAI."),
+                : throw new InvalidArgumentException("Adapter untuk [{$name}] belum tersedia. Gunakan driver 'openai_compatible' atau 'gemini'."),
         };
     }
 }
