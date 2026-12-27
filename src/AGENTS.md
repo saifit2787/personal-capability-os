@@ -26,7 +26,7 @@ Kode domain ada di `src/app/Modules/<Modul>/` (namespace `App\Modules\<Modul>`).
 
 | Modul | Status | Isi |
 |---|---|---|
-| `AIGateway` | aktif | `ModelRouter`, `UsageTracker`, `TokenEstimator`, provider (Mock, OpenRouter, Gemini, OpenAI, OpenCode), DTO `AIRequest`/`AIResponse` |
+| `AIGateway` | aktif | `ModelRouter`, `UsageTracker`, `TokenEstimator`, model `AIProvider`/`AIProviderKey`/`AIModel`, provider (Mock, OpenRouter, Gemini, OpenAI, OpenCode, OpenAI-compatible), DTO `AIRequest`/`AIResponse` |
 | `AIResourceManager` | aktif | `BudgetAllocator`, model `AIUsageLog`, `AIQuotaSnapshot` |
 | `Projects` | aktif | `ProjectController`, `ProjectTaskController`, model `Project`, `ProjectTask` |
 | `Memory` | aktif | `MemoryController` (CRUD `/api/memories`), model `Memory`; halaman `/memory` (filter kategori, cari, ubah, kunci/buka kunci, hapus; isi maks 2000 karakter) |
@@ -42,13 +42,25 @@ POST /api/ai/generate  ->  AIResourceController
   -> ModelRouter::dispatch()
        1. BudgetAllocator::currentMode()  (normal / warning / restricted / critical)
        2. kandidat dari tabel ai_models + ai_providers (tier sesuai task_type, lalu penalti biaya, lalu priority)
-       3. coba satu per satu, auto-fallback
-       4. UsageTracker -> ai_usage_logs
+       3. key dipilih dari ai_provider_keys (is_active = true, tidak cooldown, urut priority lalu id);
+          fallback api_key .env/config hanya jika provider belum punya baris key sama sekali
+       4. coba satu per satu, auto-fallback
+       5. UsageTracker -> ai_usage_logs
 ```
 
 - Async: `POST /api/ai/generate-async` -> `ProcessAIRequestJob` (Redis) -> status di Cache, cek lewat `GET /api/ai/jobs/{id}`.
 - Jika `AI_DEFAULT_PROVIDER=mock`, `ModelRouter::resolve()` langsung memakai `MockProvider` (tanpa DB dan API key).
 - Anggaran harian: `AI_DAILY_TOKEN_BUDGET` (default 100000). >=60% warning, >=80% restricted (berbayar hanya prioritas high), >=95% critical (hanya gratis).
+
+## Pengaturan AI (database)
+
+- `ai_providers` menyimpan `driver` (`openai_compatible` / `gemini`), `base_url`, `timeout`; `ai_models` menyimpan `model_key`, `capability_tier`, `is_free`; `ai_provider_keys` menyimpan API key terenkripsi (cast `encrypted` dengan `APP_KEY`), `priority`, `is_active`, `cooldown_until`, `last_test_status`, `last_test_at`, `last_error`.
+- Key asli tidak pernah dikirim ke frontend. Gunakan `masked_key` (`••••abcd`) atau `AIProviderKey::maskString()`.
+- `ModelRouter` membaca konfigurasi provider & key dari DB: key `is_active = true`, tidak cooldown, urut `priority` lalu `id`. `.env` hanya fallback bila provider belum punya baris key sama sekali (atau tabel belum terisi). Baris key yang ada tapi semuanya nonaktif/cooldown tidak boleh fallback ke `.env`.
+- Impor key `.env` sekali jalan: `docker compose exec app php artisan ai:import-env-keys --dry-run`, lalu tanpa `--dry-run`. Idempoten; key disimpan terenkripsi.
+- `AIProviderAndModelSeeder` mengisi `driver`/`timeout` dari `config/ai.php`.
+- Enkripsi bergantung `APP_KEY`: cadangkan `APP_KEY` + database sebelum menghapus key dari `.env`.
+- Tahap berikutnya (belum ada): UI CRUD `/ai-settings`, endpoint tes koneksi, rotasi key saat 429, PHPUnit.
 
 ## Chat
 
@@ -60,16 +72,41 @@ POST /api/ai/generate  ->  AIResourceController
 - **Pilih model:** UI punya dropdown model (`GET /api/chat/models`, hanya model aktif yang provider-nya punya API key). "Otomatis" = router memilih + fallback. Model tertentu (`model_id` di `POST .../messages`) = dipaksa lewat `ModelRouter::resolvePinned()`, **tanpa fallback**, dan tetap menghormati anggaran (model berbayar ditolak saat mode restricted/critical).
 - Kolom `conversations.mode` (`general`/`learning`/`coach`/`work_execution`) disiapkan untuk modul `Workflows`.
 
+## Tugas & timer
+
+- Halaman `/tasks`; API `GET /api/tasks`, `GET|POST /api/projects/{id}/tasks`, `PATCH|DELETE /api/tasks/{id}`, dan aksi `POST /api/tasks/{id}/{approve|start|pause|defer|cancel|complete|reopen}`.
+- Status: `proposed` (diusulkan agent, menunggu ACC) -> `approved` -> `in_progress` <-> `paused`; `deferred` (ditunda), `cancelled` (tidak jadi), `done`. Aturan perpindahan ada di `TaskWorkflowService` (satu-satunya tempat status berubah; `PATCH` dengan `status` ditolak 422).
+- Timer: tabel `task_time_entries` (sesi `started_at` .. `ended_at`, `NULL` = berjalan). Dihitung di server. Hanya satu tugas berjalan sekaligus: `start` otomatis menjeda tugas lain.
+- Tugas buatan pengguna langsung `approved`. Status `proposed` disiapkan untuk usulan agent (rencana pagi).
+
 ## Menambah provider / model AI
 
-Provider berformat OpenAI (Groq, Cloudflare Workers AI, NVIDIA NIM, Z.AI, Cohere compat, dst.) tidak butuh class PHP baru.
+Bedakan **provider** (layanan/API, mis. Mistral atau OpenRouter) dari **model** (ID model pada satu provider). `.env` menyimpan rahasia dan nilai konfigurasi default; daftar yang tampil di `/chat` berasal dari tabel `ai_providers`/`ai_models` yang diisi oleh seeder.
 
-1. **Cek ID model yang valid** langsung ke provider: `GET {base_url}/models` dengan header `Authorization: Bearer KEY`. Jangan menebak nama model.
-2. **`.env`**: tambah `NAMA_API_KEY` dan `NAMA_MODEL` (tanpa spasi di sekitar `=`). Tambahkan juga ke `.env.example` (tanpa nilai rahasia).
-3. **`config/ai.php`**: tambah entri di `providers` dengan `'driver' => 'openai_compatible'`, `api_key`, `base_url`, `model`, `timeout`.
-4. **`database/seeders/AIProviderAndModelSeeder.php`**: tambah provider (`priority`, `type=api`) dan model (`capability_tier`: `lightweight`/`standard`/`coding`/`reasoning`, `is_free`). Model tambahan di provider yang sama = tambah blok di array `models`.
-5. Terapkan: `php artisan config:clear`, `php artisan db:seed --class=AIProviderAndModelSeeder`, lalu `docker compose restart app worker`.
-6. Model baru muncul di dropdown `/chat`. Jika API-nya bukan format OpenAI (mis. Gemini native), buat class baru di `Modules/AIGateway/Providers` dan daftarkan di `ModelRouter::makeProvider()`.
+### Menambah model pada provider yang sudah ada
+1. Verifikasi ID model persis dari dokumentasi atau endpoint resmi provider. Jangan menebak ID.
+2. Jika ingin model itu menjadi default provider, ubah `NAMA_MODEL` di `.env` dan `.env.example`. Kalau hanya menambah pilihan model, perubahan env tidak wajib.
+3. Tambahkan satu blok model di provider yang sudah ada pada `database/seeders/AIProviderAndModelSeeder.php`: `model_key`, `capability_tier` (`lightweight`/`standard`/`coding`/`reasoning`), `input_cost`, `output_cost` per 1 juta token, `is_free`, dan `is_active`.
+4. Jalankan aktivasi dan verifikasi di bawah.
+
+### Menambah provider baru
+1. Verifikasi base URL/format endpoint dan ID model dari dokumentasi resmi provider.
+2. Tambahkan variabel secret/default ke `.env` lokal; tambahkan nama variabel kosong ke `src/.env.example`. Jangan pernah menaruh API key di Git.
+3. Tambahkan config provider di `config/ai.php`. Untuk API Chat Completions OpenAI-compatible, gunakan `'driver' => 'openai_compatible'`, `api_key`, `base_url`, `model`, dan `timeout`; contoh yang aktif ada pada `mistral`, `groq`, dan `cloudflare`. Provider dengan API khusus perlu class baru di `Modules/AIGateway/Providers`, implement `AIProviderInterface` (`generate`, `name`, `supportsTools`) dan daftarkan pada `ModelRouter::makeProvider()`.
+4. Tambahkan provider dan model pada `AIProviderAndModelSeeder.php`. Nama provider harus sama persis dengan key `config('ai.providers')`. Isi biaya yang diverifikasi, status gratis/berbayar, tier, dan status aktif.
+5. Jika provider punya perilaku tool calling khusus, pastikan `supportsTools()` dan format tool call/result benar; jangan mengklaim dukungan tools hanya karena endpoint menerima payload OpenAI.
+
+### Aktivasi dan pemeriksaan
+Jalankan dari root repository:
+
+```sh
+docker compose exec app php artisan config:clear
+docker compose exec app php artisan db:seed --class=AIProviderAndModelSeeder --force
+docker compose exec app php artisan ai:import-env-keys
+docker compose restart app worker
+```
+
+Lalu buka `/chat` dan periksa model muncul di dropdown. Endpoint `GET /api/chat/models` hanya mengembalikan model aktif dari provider aktif yang API key-nya tersedia. Mode **Otomatis** memilih menurut `AI_DEFAULT_PROVIDER`, routing/tier, anggaran, dan prioritas; memilih model dari dropdown memaksa router memakai model tersebut (tanpa fallback). Mengubah `AI_DEFAULT_PROVIDER` perlu nilai provider yang sudah ada di config dan database.
 
 ## Aturan penting
 

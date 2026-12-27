@@ -1,4 +1,48 @@
+---
+project: Personal Capability OS
+type: handoff
+status: active
+milestone: Milestone 3
+updated: 2026-12-28
+stack:
+  - Laravel 13
+  - PHP 8.4
+  - MariaDB
+  - Redis
+  - Docker
+  - Ollama
+related:
+  - "[[AGENTS]]"
+---
+
 # HANDOFF — Personal Capability OS (MVP)
+
+
+
+## 📌 Referensi Cepat
+- **Tujuan:** [[## 1. Tujuan Proyek]]
+
+
+
+
+## 📝 Catatan Transisi
+Gambaran utuh proyek: [[dokumentasi_lengkap_personal_capability_os_v1_0]]
+
+### Update 26 Desember: chat hemat token
+- **Create:** pratinjau konteks sebelum dikirim, bisa diedit dan disalin (`POST /api/chat/preview`).
+- **Kartu konteks per proyek:** tujuan, selesai, sedang dikerjakan, berikutnya, keputusan (`ContextCardController`).
+- **HistorySelector:** 1 tanya jawab terakhir + maks. 3 yang relevan; kode lama dipotong, jawaban lama maks. 500 karakter.
+- **UpdateContextCard:** evaluasi otomatis lewat Ollama `ministral-3:3b` di antrean, bisa dibatalkan, dengan status di `/chat`.
+- **Setelan:** `REDIS_QUEUE_RETRY_AFTER=960` di `src/.env`; jalankan `php artisan migrate`, lalu restart `pcos_app` dan `pcos_worker`.
+- **Test:** `HistorySelectorTest` lulus; `ExampleTest` disesuaikan dengan pengalihan `/` ke `/login`.
+- **Belum diverifikasi:** alur di browser (Kartu → Create → Kirim → evaluasi Ollama).
+
+### Update 28 Desember: pengaturan AI tahap 1–2
+- **Database:** kolom `ai_providers.driver` & `timeout`; tabel `ai_provider_keys` (key terenkripsi, priority, is_active, cooldown, status tes).
+- **Kode:** model `AIProvider`/`AIProviderKey`/`AIModel`, command `ai:import-env-keys` (impor key `.env`, idempoten).
+- **Router:** `ModelRouter` membaca provider & key dari database (prioritas, aktif, skip cooldown) dengan fallback `.env`; detail di bagian 9.
+
+Sebelum melanjutkan pengerjaan, baca aturan global di [[AGENTS]] dan cek progres terakhir pada bagian [[#HANDOFF — Personal Capability OS (MVP)]].
 
 ## 1. Tujuan Proyek
 Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam stack container terisolasi di Windows (Docker Desktop) dan siap dipindahkan langsung ke server **Proxmox / Linux**.
@@ -6,8 +50,9 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 ## 2. Arsitektur & Stack Teknologi
 - **Framework**: Laravel v13.47.0 (di dalam folder `src/`)
 - **PHP Runtime**: PHP 8.4.28 (`pdo_mysql`, `intl`), container `pcos_app`
-- **Web Server**: Nginx Alpine (`http://127.0.0.1:8088` -> `pcos_web:80` -> `app:9000`, root `/var/www/html/public`)
+- **Web Server**: Nginx Alpine (`http://127.0.0.1:8088` -> `pcos_web:80` -> `app:9000`, root `/var/www/html/public`) untuk user saiful@local pass hind nama istri
 - **Database**: MariaDB 11.4.4 (`127.0.0.1:3307` -> `pcos_db:3306`, db `pcos`, user `pcos`)
+- **phpmyadmin**: http://127.0.0.1:8089 user:pcos pass hind nama istri
 - **Cache, Session & Queue**: Redis 7 Alpine, Predis, cache/session/queue menggunakan Redis.
 - **Queue Worker**: Container `pcos_worker`, menjalankan `php artisan queue:work redis` (restart setelah mengubah kode Job/ModelRouter/provider).
 
@@ -55,6 +100,22 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 - `apply_project_edit` saat ini hanya mengembalikan usulan (path, konten, hash) dan status `approval_required`; tool tidak menulis file otomatis. Alur UI untuk meninjau/menerapkan usulan AI belum dihubungkan.
 - Belum ada test otomatis tool calling. Pemeriksaan PHP lint untuk file gateway yang diubah dan `git diff --check` pernah lolos.
 
+### Integrasi Mistral
+- `config/ai.php` mendefinisikan Mistral dengan `driver=openai_compatible`, endpoint `https://api.mistral.ai/openai/v1`, `MISTRAL_API_KEY`, dan default model `mistral-small-latest`.
+- `AIProviderAndModelSeeder` kini memakai struktur yang benar (menghapus baris Mistral lama yang bukan format seeder) dan mendaftarkan Small (`$0.15/$0.60` per sejuta token) serta Large (`$0.70/$2.10` per sejuta token), keduanya berbayar. Harga mengikuti [dokumentasi pricing Mistral](https://docs.mistral.ai/inference/pricing).
+- Seeder dijalankan ke database aktif; model `mistral-small-latest` dan `mistral-large-latest` terdaftar. Cache config dibersihkan dan container `app` serta `worker` direstart. Pemeriksaan runtime menunjukkan MISTRAL_API_KEY tersedia (nilainya tidak dicatat di dokumentasi).
+- Pada percobaan chat 2026-12-22, router benar-benar mencoba Mistral lalu fallback ke Groq: `mistral-small-latest` gagal HTTP 402 `billing_no_api_budget_configured` (API Mistral perlu subscription/budget), `mistral-large-latest` gagal HTTP 403 `tier_not_allowed`, dan Groq berhasil. Jadi kendala saat itu ada pada akses/billing/tier akun Mistral, bukan `AI_DEFAULT_PROVIDER`.
+- Untuk menghindari biaya API Mistral, stack kini menambahkan Ollama lokal (`ollama` service pada `docker-compose.yml`) dan model open-weight Ministral 3 3B (`ministral-3:3b`). Default lokal ada di `src/.env` (`AI_DEFAULT_PROVIDER=mistral_local`); fallback dimulai dari provider lokal. URL internal Docker adalah `http://ollama:11434/v1`; file `.env.example` berisi konfigurasi yang sama. Mistral Small/Large cloud dinonaktifkan pada seeder, sedangkan model lokal aktif dan ditandai gratis.
+- Model Ollama berhasil diunduh ke volume persisten `ollama_data` (sekitar 3 GB), dan dispatch router ke `mistral_local` berhasil. Model berjalan pada resource mesin lokal; pengujian pertama di CPU memerlukan sekitar 40 detik untuk warm-up. API hosted Mistral Free tidak menyediakan kuota pemanggilan API, sehingga jalur lokal ini menghindari tagihan per token Mistral. Lihat [Ministral 3 3B](https://docs.mistral.ai/models/ministral-3-3b-25-12) dan [Ollama model registry](https://registry.ollama.com/library/ministral-3%3A3b).
+- Cara menjalankan setelah Docker tersedia: `docker compose up -d ollama`, lalu `docker compose exec ollama ollama pull ministral-3:3b` (pull hanya perlu jika volume belum memiliki model). Pilih `Ministral 3 3B (Lokal)` di `/chat` atau gunakan Otomatis; metadata jawaban semestinya menunjukkan provider `mistral_local` dan model `ministral-3:3b`. Jika lokal gagal, router masih boleh mencoba provider fallback lain, yang biaya/kuotanya mengikuti akun provider tersebut.
+- Pemeriksaan ulang Docker pada sesi dokumentasi ini terhalang karena Docker Desktop API menolak koneksi pipe (`dockerDesktopLinuxEngine`); catatan bahwa pull dan dispatch sukses berasal dari verifikasi runtime sebelumnya di sesi yang sama.
+- Chat test berikutnya mendapat HTTP 504. Log Nginx menunjukkan `upstream timed out` setelah 180 detik pada `POST /api/conversations/10/messages`, sedangkan provider Ministral lokal dapat berjalan sampai 300 detik. Batas `fastcgi_read_timeout` di `docker/nginx/default.conf` dinaikkan ke 360 detik dan container web dibuat ulang; `nginx -t` sukses. Retest chat dari browser masih perlu dilakukan.
+- Log Ollama untuk uji sebelumnya menunjukkan prompt 2.516 token, prefill sekitar 78 detik, lalu generasi di CPU sekitar 3,3 token/detik; request lokal berakhir 500 sesudah timeout lima menit. Metadata `Groq · ... · 2,3 dtk` hanya mengukur panggilan Groq setelah fallback, bukan total waktu dari submit sampai jawaban. Batas 384 token sempat diterapkan untuk mempercepat chat, tetapi terlalu pendek untuk jawaban lengkap.
+- Setelah pengguna meminta Groq menjadi default, `.env` aktif dan `.env.example` menetapkan `AI_DEFAULT_PROVIDER=groq`, `GROQ_MODEL=qwen/qwen3.8-27b`, dan fallback order berakhir dengan `mistral_local`. Seeder aktif dijalankan ulang ke DB. `ModelRouter` memberi penalti urutan besar pada `mistral_local` agar tetap kandidat terakhir dalam urutan DB, sebab fallback order env hanya digunakan jika tabel model kosong. Batas keluaran 2048 token sempat diterapkan, namun pengguna melaporkan jawaban masih terasa terpotong.
+- Batas token buatan aplikasi dihapus dari pemanggilan ChatService dan `AI_CHAT_MAX_TOKENS` dihapus dari konfigurasi/env. Request chat sekarang tidak mengirim `max_tokens`, sehingga provider memakai batas/default masing-masing. Cache config dibersihkan dan `php -l` untuk ChatService serta config AI lolos.
+- Pengguna menemukan jawaban 110 tersimpan hanya 126 karakter dan berakhir persis di `Karena latar belakangmu kuat`, bukan sekadar terpotong tampilan. Metadata menunjukkan provider `gemini-3.5-flash-lite`, latency 3,75 detik, total token aktual 2272 (output estimasi 32 token). `ModelRouter` kini mengulang maksimal dua kali untuk meneruskan jawaban bila provider melaporkan `MAX_TOKENS`/`LENGTH` atau konten berakhir di tengah teks tanpa tanda akhir; instruksi sistem meminta jawaban diselesaikan utuh. Sintaks `ModelRouter.php` dan `config/chat.php` lolos lint, cache config dibersihkan. Retest chat browser masih diperlukan.
+- Atas permintaan pengguna, timeout Ministral lokal dinaikkan menjadi 900 detik (15 menit). Batas Nginx FastCGI dan `set_time_limit` untuk endpoint kirim/edit chat dinaikkan ke 1200 detik agar request lokal tidak diputus lebih awal, termasuk waktu fallback sebelumnya. Nilai provider 900 detik telah diverifikasi runtime dan `nginx -t` berhasil; container web sudah dibuat ulang.
+
 ### Perbaikan runtime dan database
 - Container app sebelumnya gagal menulis `storage/logs/laravel.log` karena mode file `0644`; mode file aktif diubah menjadi `0666` agar proses PHP-FPM `www-data` dapat menulis. Perubahan ini dilakukan pada bind mount yang aktif, belum dibuat permanen lewat bootstrap/entrypoint, sehingga perlu dipastikan setelah container atau host restart.
 - Migrasi `2026_12_22_100000_add_include_personal_to_conversations` awalnya Pending, lalu diterapkan ke database aktif. Kolom `include_personal` kini berstatus migrasi Ran.
@@ -85,3 +146,40 @@ Membangun MVP **Personal Capability OS** berbasis Laravel yang berjalan dalam st
 - PHP lint untuk `ChatController.php` dan `ChatService.php` serta `git diff --check` lolos. Verifikasi browser dan test otomatis belum dilakukan.
 - Query kesinambungan riwayat proyek memakai `pluck()` ID percakapan lalu `whereIn` daftar ID; jangan gunakan subquery `IN` yang mengandung `LIMIT`, karena versi MariaDB aktif menolaknya.
 - Lanjutan: verifikasi create/select project dan kesinambungan lintas chat di browser; uji batas token serta proyek tanpa riwayat; pertimbangkan UI instruksi proyek/ringkasan tetap dan grouping/filter chat per proyek.
+
+## 8. Panduan Menambah Provider atau Model
+Rujukan lengkap dan aturan teknis ada di `src/AGENTS.md` → **Menambah provider / model AI**. Ringkasan operasional:
+1. Tentukan apakah yang ditambah hanya model baru pada provider yang sudah ada atau provider/API baru. `.env` bukan daftar pilihan model; dropdown `/chat` membaca `ai_providers` dan `ai_models` dari database.
+2. Verifikasi ID model dan format/base URL di dokumentasi resmi provider. Tambah default/secret ke `.env` lokal dan nama variabel kosong ke `src/.env.example`; jangan commit rahasia.
+3. Untuk model di provider lama, tambah blok model di `AIProviderAndModelSeeder.php`. Untuk provider OpenAI-compatible, tambahkan config `driver=openai_compatible` dan baris provider+models seeder; tidak perlu class adapter baru. Untuk API khusus, implement `AIProviderInterface` di `Modules/AIGateway/Providers` dan daftarkan di `ModelRouter::makeProvider()`.
+4. Isi `model_key`, capability tier, biaya per 1 juta token yang sudah diverifikasi, `is_free`, dan `is_active`; nama provider di seeder harus sama persis dengan key di `config/ai.php`.
+5. Aktivasi dari root: `docker compose exec app php artisan config:clear`; `docker compose exec app php artisan db:seed --class=AIProviderAndModelSeeder --force`; `docker compose restart app worker`.
+6. Verifikasi model muncul di dropdown `/chat` atau `GET /api/chat/models`. Endpoint hanya menampilkan provider/model aktif yang API key-nya tersedia. Uji call dengan model pilihan; mode Otomatis juga dipengaruhi `AI_DEFAULT_PROVIDER`, tier/prioritas, dan budget.
+
+## 9. Pengaturan AI (`/ai-settings`) — Tahap 1 & 2 (2026-12-28)
+
+Status: Tahap 1 & 2 selesai dan terverifikasi; Tahap 3–6 belum dikerjakan. `.env` masih dipakai sebagai fallback — **jangan hapus API key dari `.env` sebelum Tahap 6 selesai.**
+
+### Tahap 1 — Database, Model, Impor `.env`
+- Migrasi `2026_12_28_100000_create_ai_provider_keys` (Ran):
+  - `ai_providers`: `driver` (string 30, default `openai_compatible`; nilai `openai_compatible` / `gemini`) dan `timeout` (unsigned int, default `30`).
+  - Tabel `ai_provider_keys`: `provider_id` (FK cascade), `label`, `api_key` (TEXT, ciphertext), `priority` (default `1`), `is_active` (default `true`), `cooldown_until`, `last_test_status`, `last_test_at`, `last_error`, timestamps, index `(provider_id, is_active, priority)`.
+- Model Eloquent di `App\Modules\AIGateway\Models`: `AIProvider`, `AIProviderKey` (cast `encrypted`, `api_key` hidden, accessor `masked_key` → `••••abcd`, scope `available()`, helper `isInCooldown()`), `AIModel`.
+- Command `php artisan ai:import-env-keys [--dry-run]`: impor key dari `.env` via `config/ai.php` ke DB (terenkripsi), idempoten, tidak pernah mencetak key asli, menyelaraskan `driver`, `base_url`, `timeout` provider. Hasil: 8 key diimpor; run ulang 0 diimpor. Key `mistral_local` memakai placeholder `ollama` dari config.
+- `AIProviderAndModelSeeder` mengisi `driver`/`timeout` dari config untuk instalasi baru.
+- Verifikasi: semua `api_key` di DB ciphertext, didekripsi cocok dengan `.env`, JSON hanya memuat `masked_key`.
+
+### Tahap 2 — ModelRouter & fallback `.env`
+- `ModelRouter::resolveApiKey()`: pilih key dari `ai_provider_keys` (`is_active = true`, tidak cooldown, urut `priority` lalu `id`). Fallback ke `config/ai.php`/`.env` hanya jika provider belum punya baris key sama sekali; jika baris key ada tapi semuanya nonaktif/cooldown, tidak fallback ke `.env`.
+- `ModelRouter::providerConfig()`: `driver`, `base_url`, `timeout`, dan `model_key` dari DB menang; kolom kosong jatuh ke `config/ai.php`.
+- `resolve()` hanya memakai daftar fallback config jika tabel `ai_providers`/`ai_models` belum berisi data; jika sudah terisi, `is_active` dan aturan anggaran DB dihormati.
+- `makeProvider($name, $config)`: driver `gemini` → `GeminiProvider`; `openai_compatible` → `OpenAICompatibleProvider`; adapter khusus (`openrouter`, `openai`, `opencode`) tetap dipakai berdasarkan nama provider.
+- `ChatController::models()` memakai `ModelRouter::hasUsableKey()` sehingga dropdown `/chat` membaca ketersediaan key dari DB.
+- Verifikasi: `resolveApiKey` cocok dengan key DB terdekripsi; fallback `.env` jalan saat provider belum punya baris key; urutan priority/cooldown/nonaktif benar; `providerConfig` memakai nilai DB; 9 kandidat `resolve()` membawa kolom provider. Test suite: 4 passed (6 assertions). `worker` sudah di-restart.
+
+### Lanjutan
+- Tahap 3: Controller, FormRequest, Blade `/ai-settings` (CRUD provider/model/key, masking `••••abcd`, update safety key kosong).
+- Tahap 4: endpoint tes koneksi + parser diagnosa (401/403, 404, 429, 400, 5xx, timeout) dengan redaksi key.
+- Tahap 5: rotasi key otomatis saat HTTP 429 (`cooldown_until` + priority berikutnya).
+- Tahap 6: PHPUnit feature/unit test (enkripsi, rotasi 429, fallback `.env`, tes koneksi) sebelum key `.env` dihapus.
+- **Keamanan:** enkripsi bergantung pada `APP_KEY`; cadangkan `APP_KEY` dan database sebelum menghapus key dari `.env`. Jika `APP_KEY` berubah/hilang, key terenkripsi tidak bisa didekripsi.

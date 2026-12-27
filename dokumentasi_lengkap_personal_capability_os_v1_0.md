@@ -1,10 +1,23 @@
+---
+title: Personal Capability OS (PCOS) v1.0
+tags:
+  - pcos
+  - laravel-13
+  - ai-gateway
+  - modular-monolith
+  - mvp
+status: in-progress
+---
+
 # Personal Capability OS (PCOS) v1.0 — Dokumentasi Proyek
 
-> Terakhir diperbarui: 21 Desember 2026 (Milestone 3 berjalan: `Projects` dan `Memory` selesai, halaman login ditambahkan).
+> Terakhir diperbarui: 28 Desember 2026, mengikuti `HANDOFF.md` per 28 Desember (Milestone 3 berjalan).
+
+Status sesi terbaru: [[HANDOFF]]
 
 ## 1. Tujuan Program
 **Personal Capability OS** adalah sistem operasi produktivitas dan pengembangan kapabilitas pribadi berbasis **Laravel 13.48.0 (Modular Monolith)** yang dirancang untuk:
-- **Menjadi Satu Pintu AI (AI Gateway):** Tidak mengunci aplikasi pada satu penyedia AI saja. Mendukung multi-provider (OpenRouter, Gemini, OpenCode, OpenAI) dengan *auto-fallback* jika salah satu provider terkena *rate limit* atau *error*.
+- **Menjadi Satu Pintu AI (AI Gateway):** Tidak mengunci aplikasi pada satu penyedia AI saja. Mendukung multi-provider (OpenRouter, Gemini, OpenCode, OpenAI, Groq, Mistral, Ollama lokal) dengan *auto-fallback* jika salah satu provider terkena *rate limit* atau *error*.
 - **Manajemen Anggaran Token yang Jujur & Adaptif:** Mengontrol pemakaian token harian melalui `BudgetAllocator` (`normal`, `warning`, `restricted`, `critical`) dan mencatat pemakaian secara jujur dengan memisahkan `actual_tokens` (resmi dari API) vs `estimated_tokens` (estimasi lokal).
 - **Eksekusi Andal (Sync & Async):** Mendukung respons cepat (Sync) maupun tugas panjang di *background* (Async) menggunakan Redis Queue Worker (`pcos_worker`) agar tidak *timeout*.
 - **Sumber Kebenaran Tunggal:** Menyimpan target proyek, bukti kerja, memori 4 kategori, dan evaluasi kompetensi langsung di database MariaDB 11—bukan sekadar tersebar di riwayat chat.
@@ -16,7 +29,8 @@
 - **Frontend:** Blade + HTML/CSS + JavaScript/jQuery (tanpa proses build Node/Vite)
 - **Database:** MariaDB 11 (`pcos_db`, port host `3307`)
 - **Queue & Cache:** Redis + Laravel Queue Worker (`pcos_worker`)
-- **Web Server / Lokal:** Docker Compose (`pcos_app`, `pcos_web`, `pcos_db`, `pcos_worker`)
+- **Web Server / Lokal:** Docker Compose (`pcos_app`, `pcos_web`, `pcos_db`, `pcos_worker`, `pcos_redis`, `pcos_phpmyadmin`, `pcos_ollama`)
+- **Alamat:** aplikasi `http://127.0.0.1:8088`, phpMyAdmin `http://127.0.0.1:8089`, Redis port host `6380`
 
 ### Struktur `app/Modules/`
 - `AIGateway/` — Kontrak `AIProviderInterface`, DTO (`AIRequest`, `AIResponse`), 4 Adapter Provider + `MockProvider` (untuk dev tanpa API key), `ModelRouter`, `TokenEstimator`, `UsageTracker`.
@@ -58,11 +72,30 @@
 16. **Validasi terpusat:** `GenerateAIRequest` (FormRequest) dipakai `generate` dan `generateAsync`.
 17. **Pembersihan:** gateway lama `Services/AI`, `AIServiceProvider`, model `AiRequestLog`, dan migrasi `ai_request_logs` sudah dihapus dari kode; `composer.json` diberi nama proyek sendiri.
 
+### Tambahan 22 Desember
+- **Chat `/chat`:** pilih/buat/edit/hapus proyek, rename dan share chat (tautan baca-saja `/shared/{token}`, bisa dicabut), edit pesan lalu kirim ulang.
+- **Konteks proyek:** tujuan, status, maksimal 12 tugas, dan maksimal 16 pesan dari 5 percakapan lain (anggaran 1400 token).
+- **Tool calling:** `read_project_file`, `search_project_files`, `list_project_directory`, `apply_project_edit` (hanya usulan, belum menulis file). Didukung OpenAI, OpenRouter, dan OpenAI-compatible; maksimal 6 putaran.
+- **Provider:** default `groq` (`qwen/qwen3.8-27b`), `mistral_local` (`ministral-3:3b` via Ollama) sebagai cadangan terakhir. Mistral cloud dinonaktifkan.
+- **Batas waktu:** Ministral lokal 900 detik; Nginx dan endpoint kirim/edit chat 1200 detik.
+- **Jawaban terpotong:** `ModelRouter` meneruskan jawaban maksimal dua kali; chat tidak lagi mengirim `max_tokens`.
+- **Renderer Markdown:** perbaikan blok kode.
+
+### Tambahan 28 Desember — Pengaturan AI Tahap 1–2
+- **Skema:** `ai_providers` mendapat `driver` (`openai_compatible`/`gemini`) dan `timeout`; tabel `ai_provider_keys` menyimpan API key terenkripsi (`cast encrypted`), `priority`, `is_active`, `cooldown_until`, status tes.
+- **Model & command:** `AIProvider`, `AIProviderKey` (masking `••••abcd`), `AIModel`; `php artisan ai:import-env-keys [--dry-run]` mengimpor key `.env` secara idempoten.
+- **Router:** `ModelRouter` membaca konfigurasi provider & key dari database (key aktif, tidak cooldown, urut priority); `.env` tetap fallback sementara. Dropdown `/chat` memakai `hasUsableKey()`.
+- **Status:** Tahap 1–2 selesai; UI `/ai-settings`, tes koneksi, rotasi 429, dan PHPUnit menyusul. Detail di `HANDOFF.md` bagian 9.
+
 ### 🚧 Masalah yang Diketahui
 - **Model gratis OpenCode tidak bisa dipakai lewat API.** Request dari aplikasi ditolak (`Model is unavailable` / `FreeUsageLimitError`), sedangkan OpenCode CLI berhasil karena memakai akses gratis bawaannya sendiri. Pilihan: nonaktifkan provider (`ai_providers.is_active = 0`) atau pakai model Zen berbayar (tanpa akhiran `-free`, set `is_free = 0`). Aplikasi tetap berjalan karena auto-fallback ke provider lain.
 - *(Terselesaikan)* Dashboard tertahan di `LOADING...` karena `<script>` yang terpotong; sudah diperbaiki.
 
 ### ⏭️ Langkah Selanjutnya
+- Verifikasi di browser: blok kode, tombol Salin, input multi-baris, buat/pilih proyek, kesinambungan lintas chat.
+- Tambah test: parser Markdown dan tool calling.
+- Hubungkan alur persetujuan `apply_project_edit`.
+- Buat izin tulis log permanen di Docker.
 - Memutuskan nasib provider OpenCode (nonaktifkan atau pakai model berbayar).
 - Membangun modul `Assessment` (skor 0–100 per area kompetensi, level kemandirian, bukti; evaluasi 2 mingguan).
 - Membangun `Workflows` (`Learning`, `Coach`, `WorkExecution`) dan `MasterAgent` (orkestrator yang membaca `Memory` dan `Assessment`).
@@ -131,6 +164,7 @@ GET /api/ai/jobs/{job_id} ──► Tampilkan hasil ke layar & refresh tabel/bud
    - Jika menambah file/class baru di `app/Modules/` → jalankan `docker exec -it pcos_app composer dump-autoload`.
    - Jika mengubah file Blade tetapi tampilan belum berubah → jalankan `docker exec -it pcos_app php artisan view:clear` lalu tekan `Ctrl + Shift + R` di browser.
 4. **Keamanan API Key:**
+   - phpMyAdmin (`8089`), database (`3307`), dan Redis (`6380`) di `docker-compose.yml` belum dibatasi ke `127.0.0.1`.
    - Semua API key hanya disimpan di `src/.env`, tidak pernah di-*hardcode* di dalam provider atau database.
    - Jangan menempelkan isi `.env` ke chat atau repositori. Jika bocor, segera cabut dan buat ulang key di dashboard provider.
 5. **Autentikasi:**
@@ -170,6 +204,12 @@ GET /api/ai/jobs/{job_id} ──► Tampilkan hasil ke layar & refresh tabel/bud
 
 **Q: Kenapa provider gagal terus (success rate 0%) tetapi request tetap berhasil?**
 > **A:** Router otomatis jatuh ke provider berikutnya (kolom Fallback bertambah). Lihat penyebabnya di kolom `error_message` tabel `ai_usage_logs`. `actual_tokens` 0 pada request gagal itu normal, karena hanya diisi jika provider menjawab sukses.
+
+**Q: Bagaimana menambah provider atau model?**
+> **A:** Ikuti `src/AGENTS.md` bagian **Menambah provider / model AI** (ringkasnya ada di `HANDOFF.md` bagian 8).
+
+**Q: Bagaimana menjalankan model lokal?**
+> **A:** `docker compose up -d ollama`, lalu sekali saja `docker compose exec ollama ollama pull ministral-3:3b`.
 
 **Q: Kenapa login berulang kali gagal padahal password benar?**
 > **A:** Kolom pertama harus diisi **email**, bukan nama. Setelah 5 kali salah, tunggu sekitar satu menit. Buat atau reset user: `docker compose exec app php artisan tinker --execute="App\Models\User::updateOrCreate(['email'=>'saiful@local'], ['name'=>'Saiful','password'=>'PASSWORD_BARU']);"`.
