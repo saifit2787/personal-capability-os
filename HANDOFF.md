@@ -156,9 +156,9 @@ Rujukan lengkap dan aturan teknis ada di `src/AGENTS.md` → **Menambah provider
 5. Aktivasi dari root: `docker compose exec app php artisan config:clear`; `docker compose exec app php artisan db:seed --class=AIProviderAndModelSeeder --force`; `docker compose restart app worker`.
 6. Verifikasi model muncul di dropdown `/chat` atau `GET /api/chat/models`. Endpoint hanya menampilkan provider/model aktif yang API key-nya tersedia. Uji call dengan model pilihan; mode Otomatis juga dipengaruhi `AI_DEFAULT_PROVIDER`, tier/prioritas, dan budget.
 
-## 9. Pengaturan AI (`/ai-settings`) — Tahap 1–5 (2026-12-28)
+## 9. Pengaturan AI (`/ai-settings`) — Tahap 1–6 (2026-12-28)
 
-Status: Tahap 1–5 selesai dan terverifikasi; Tahap 6 belum dikerjakan. `.env` masih dipakai sebagai fallback — **jangan hapus API key dari `.env` sebelum Tahap 6 selesai.**
+Status: Tahap 1–6 selesai dan terverifikasi. API key di `.env` belum dihapus dan masih menjadi fallback — **cadangkan `APP_KEY` + database sebelum menghapus key dari `.env` secara manual.**
 
 ### Tahap 1 — Database, Model, Impor `.env`
 - Migrasi `2026_12_28_100000_create_ai_provider_keys` (Ran):
@@ -195,6 +195,14 @@ Status: Tahap 1–5 selesai dan terverifikasi; Tahap 6 belum dikerjakan. `.env` 
 - Error non-429 (401/403, 404, 400, 5xx, timeout) tidak mengubah cooldown dan tidak mencoba key lain pada provider yang sama. `last_test_*` tidak ditimpa oleh 429 runtime; endpoint tes manual Tahap 4 tetap diagnostik.
 - Fallback `.env` tidak punya baris key sehingga tidak bisa di-cooldown; provider yang punya baris key tapi semuanya nonaktif/cooldown tetap tidak fallback ke `.env`. Key otomatis tersedia lagi setelah `cooldown_until` lewat (tanpa cron).
 
+### Tahap 6 — PHPUnit Test
+- File test: `tests/Support/CreatesAIGatewayFixtures.php` (fixture provider/model/key + fake HTTP), `tests/Feature/AIProviderKeyTest.php`, `tests/Feature/ModelRouterRotationTest.php`, `tests/Feature/AISettingsApiTest.php`, `tests/Unit/ProviderHttpExceptionTest.php`.
+- Cakupan enkripsi/impor: ciphertext di DB vs plaintext, `masked_key` `••••abcd`, `api_key` tidak masuk JSON, `ai:import-env-keys --dry-run` tidak menulis, impor idempoten, key tersimpan terenkripsi.
+- Cakupan rotasi 429: urutan rotasi key dan cooldown `Retry-After`/default/override config, fallback ke provider lain saat semua key 429, melempar 429 terakhir bila tanpa cadangan, dispatch berikutnya melewati provider yang semua key-nya cooldown, model pinned hanya rotasi dalam provider sama tanpa fallback lintas provider, error non-429 (401/500) tidak merotasi/mengubah cooldown, cooldown kedaluwarsa tersedia lagi, fallback `.env` saat provider belum punya baris key dan tetap diblokir jika baris key nonaktif/cooldown, 429 pada key `.env` lanjut ke provider berikutnya.
+- Cakupan API & tes koneksi: `/api/ai-settings` menolak tanpa kredensial (401), CRUD via Basic Auth, masking key, update key kosong mempertahankan key lama, hapus provider cascade, validasi key tersamar ditolak; tes koneksi OpenAI-compatible & Gemini sukses (URL, header, payload minimal, status tersimpan), matriks error HTTP (`invalid_key`, `not_found`, `rate_limited`, `bad_request`, `server_error`, `http_error`, `invalid_response`), `timeout`/`connection_error`, `config_error` (base URL kosong, driver tidak didukung, key tidak bisa didekripsi), redaksi key asli/URL-encoded/Bearer/query `key=`/token umum + batas 500 karakter, 429 manual tidak mengubah `cooldown_until`, validasi model aktif/`model_id` milik provider lain.
+- Lingkungan: SQLite `:memory:` dari `phpunit.xml`, `RefreshDatabase`, `Http::fake()` per kasus tanpa request nyata, `Carbon::setTestNow()` untuk menguji cooldown.
+- Verifikasi: `docker compose exec app php artisan test --no-ansi` → **56 passed (498 assertions)**; `./vendor/bin/pint` pada file test baru bersih; `git diff --check` bersih.
+
 ### Lanjutan
-- Tahap 6: PHPUnit feature/unit test (enkripsi, rotasi 429, fallback `.env`, tes koneksi) sebelum key `.env` dihapus.
+- Tahap 1–6 selesai. Hapus API key dari `.env` secara manual hanya setelah cadangan `APP_KEY` + database dibuat; `.env` saat ini masih menjadi fallback.
 - **Keamanan:** enkripsi bergantung pada `APP_KEY`; cadangkan `APP_KEY` dan database sebelum menghapus key dari `.env`. Jika `APP_KEY` berubah/hilang, key terenkripsi tidak bisa didekripsi.
