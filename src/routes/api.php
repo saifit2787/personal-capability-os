@@ -68,6 +68,7 @@ Route::middleware('pcos')->group(function () {
         Route::post('/providers/{provider}/keys', [AISettingsController::class, 'storeKey']);
         Route::patch('/keys/{key}', [AISettingsController::class, 'updateKey']);
         Route::delete('/keys/{key}', [AISettingsController::class, 'destroyKey']);
+        Route::post('/keys/{key}/test', [AISettingsController::class, 'testKey']);
     });
 });
 

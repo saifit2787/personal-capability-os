@@ -156,9 +156,9 @@ Rujukan lengkap dan aturan teknis ada di `src/AGENTS.md` → **Menambah provider
 5. Aktivasi dari root: `docker compose exec app php artisan config:clear`; `docker compose exec app php artisan db:seed --class=AIProviderAndModelSeeder --force`; `docker compose restart app worker`.
 6. Verifikasi model muncul di dropdown `/chat` atau `GET /api/chat/models`. Endpoint hanya menampilkan provider/model aktif yang API key-nya tersedia. Uji call dengan model pilihan; mode Otomatis juga dipengaruhi `AI_DEFAULT_PROVIDER`, tier/prioritas, dan budget.
 
-## 9. Pengaturan AI (`/ai-settings`) — Tahap 1 & 2 (2026-12-28)
+## 9. Pengaturan AI (`/ai-settings`) — Tahap 1–4 (2026-12-28)
 
-Status: Tahap 1 & 2 selesai dan terverifikasi; Tahap 3–6 belum dikerjakan. `.env` masih dipakai sebagai fallback — **jangan hapus API key dari `.env` sebelum Tahap 6 selesai.**
+Status: Tahap 1–4 selesai dan terverifikasi; Tahap 5–6 belum dikerjakan. `.env` masih dipakai sebagai fallback — **jangan hapus API key dari `.env` sebelum Tahap 6 selesai.**
 
 ### Tahap 1 — Database, Model, Impor `.env`
 - Migrasi `2026_12_28_100000_create_ai_provider_keys` (Ran):
@@ -177,9 +177,18 @@ Status: Tahap 1 & 2 selesai dan terverifikasi; Tahap 3–6 belum dikerjakan. `.e
 - `ChatController::models()` memakai `ModelRouter::hasUsableKey()` sehingga dropdown `/chat` membaca ketersediaan key dari DB.
 - Verifikasi: `resolveApiKey` cocok dengan key DB terdekripsi; fallback `.env` jalan saat provider belum punya baris key; urutan priority/cooldown/nonaktif benar; `providerConfig` memakai nilai DB; 9 kandidat `resolve()` membawa kolom provider. Test suite: 4 passed (6 assertions). `worker` sudah di-restart.
 
+### Tahap 3 — UI CRUD `/ai-settings`
+- `AISettingsController` + 6 FormRequest (`Store/Update` untuk provider, model, key) + view `resources/views/ai/settings.blade.php` + route web `/ai-settings` dan endpoint `/api/ai-settings` di grup `pcos`.
+- CRUD provider/model/key, normalisasi nama provider lowercase, validasi unik, key hanya `masked_key`, update key dengan `api_key` kosong mempertahankan key lama, placeholder `••••abcd` ditolak, hapus provider cascade model/key. Tautan **Pengaturan AI** ditambahkan di navigasi Chat, Tugas, Memori, Dashboard AI.
+
+### Tahap 4 — Endpoint tes koneksi & diagnosa error
+- `ConnectionTester` + `TestAIProviderKeyRequest`; endpoint `POST /api/ai-settings/keys/{key}/test` (opsional `model_id`, default model aktif pertama).
+- Request minimal per driver: `openai_compatible` → `POST {base_url}/chat/completions` (`Bearer`, `max_tokens=1`); `gemini` → `POST {base_url}/models/{model}:generateContent` (`x-goog-api-key`, `maxOutputTokens=1`). Timeout mengikuti `provider.timeout`.
+- Status tersimpan di `last_test_status`: `ok`, `invalid_key` (401/403), `not_found` (404), `rate_limited` (429), `bad_request` (400/422), `server_error` (5xx), `timeout`, `connection_error`, `invalid_response`, `config_error`, `http_error`; `last_test_at` diperbarui, `last_error` berisi pesan tersanitasi (maks. 500 karakter) atau `null` saat `ok`.
+- Redaksi: key asli/URL-encoded → `••••abcd`; pola `Bearer`, `?key=`, `x-goog-api-key`, token umum → `[REDACTED]`.
+- UI `/ai-settings`: tombol **Tes** per key, tampilan status berwarna + pesan + HTTP status/latency/model. Tahap 4 belum mengubah `cooldown_until` atau merotasi key saat 429.
+
 ### Lanjutan
-- Tahap 3: Controller, FormRequest, Blade `/ai-settings` (CRUD provider/model/key, masking `••••abcd`, update safety key kosong).
-- Tahap 4: endpoint tes koneksi + parser diagnosa (401/403, 404, 429, 400, 5xx, timeout) dengan redaksi key.
 - Tahap 5: rotasi key otomatis saat HTTP 429 (`cooldown_until` + priority berikutnya).
 - Tahap 6: PHPUnit feature/unit test (enkripsi, rotasi 429, fallback `.env`, tes koneksi) sebelum key `.env` dihapus.
 - **Keamanan:** enkripsi bergantung pada `APP_KEY`; cadangkan `APP_KEY` dan database sebelum menghapus key dari `.env`. Jika `APP_KEY` berubah/hilang, key terenkripsi tidak bisa didekripsi.

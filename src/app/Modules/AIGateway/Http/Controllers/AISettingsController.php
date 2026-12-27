@@ -6,13 +6,16 @@ use App\Http\Controllers\Controller;
 use App\Modules\AIGateway\Http\Requests\StoreAIModelRequest;
 use App\Modules\AIGateway\Http\Requests\StoreAIProviderKeyRequest;
 use App\Modules\AIGateway\Http\Requests\StoreAIProviderRequest;
+use App\Modules\AIGateway\Http\Requests\TestAIProviderKeyRequest;
 use App\Modules\AIGateway\Http\Requests\UpdateAIModelRequest;
 use App\Modules\AIGateway\Http\Requests\UpdateAIProviderKeyRequest;
 use App\Modules\AIGateway\Http\Requests\UpdateAIProviderRequest;
 use App\Modules\AIGateway\Models\AIModel;
 use App\Modules\AIGateway\Models\AIProvider;
 use App\Modules\AIGateway\Models\AIProviderKey;
+use App\Modules\AIGateway\Services\ConnectionTester;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Validation\ValidationException;
 
 class AISettingsController extends Controller
 {
@@ -169,5 +172,48 @@ class AISettingsController extends Controller
         $key->delete();
 
         return response()->json(['status' => 'deleted']);
+    }
+
+    /**
+     * POST /api/ai-settings/keys/{key}/test
+     * Uji koneksi satu key dengan request minimal dan simpan hasilnya ke last_test_*.
+     */
+    public function testKey(TestAIProviderKeyRequest $request, AIProviderKey $key, ConnectionTester $tester): JsonResponse
+    {
+        if ($request->filled('model_id')) {
+            $model = AIModel::query()
+                ->where('provider_id', $key->provider_id)
+                ->find($request->integer('model_id'));
+
+            if (! $model) {
+                throw ValidationException::withMessages([
+                    'model_id' => 'Model tidak ditemukan pada provider key ini.',
+                ]);
+            }
+        } else {
+            $model = AIModel::query()
+                ->where('provider_id', $key->provider_id)
+                ->where('is_active', true)
+                ->orderBy('id')
+                ->first();
+
+            if (! $model) {
+                throw ValidationException::withMessages([
+                    'model_id' => 'Provider ini belum memiliki model aktif untuk diuji.',
+                ]);
+            }
+        }
+
+        $result = $tester->test($key, $model);
+
+        return response()->json([
+            'result' => $result['result'],
+            'test_status' => $result['test_status'],
+            'message' => $result['message'],
+            'http_status' => $result['http_status'],
+            'latency_ms' => $result['latency_ms'],
+            'model_key' => $result['model_key'],
+            'data' => $result['key'],
+        ]);
     }
 }

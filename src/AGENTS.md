@@ -57,10 +57,12 @@ POST /api/ai/generate  ->  AIResourceController
 - `ai_providers` menyimpan `driver` (`openai_compatible` / `gemini`), `base_url`, `timeout`; `ai_models` menyimpan `model_key`, `capability_tier`, `is_free`; `ai_provider_keys` menyimpan API key terenkripsi (cast `encrypted` dengan `APP_KEY`), `priority`, `is_active`, `cooldown_until`, `last_test_status`, `last_test_at`, `last_error`.
 - Key asli tidak pernah dikirim ke frontend. Gunakan `masked_key` (`••••abcd`) atau `AIProviderKey::maskString()`.
 - `ModelRouter` membaca konfigurasi provider & key dari DB: key `is_active = true`, tidak cooldown, urut `priority` lalu `id`. `.env` hanya fallback bila provider belum punya baris key sama sekali (atau tabel belum terisi). Baris key yang ada tapi semuanya nonaktif/cooldown tidak boleh fallback ke `.env`.
+- Halaman `/ai-settings` (wajib login) + endpoint `/api/ai-settings` (middleware `pcos`) untuk CRUD provider/model/key. Key hanya dikirim sebagai `masked_key`; update key dengan `api_key` kosong mempertahankan key lama.
+- `POST /api/ai-settings/keys/{key}/test` mengirim request minimal (`max_tokens`/`maxOutputTokens` = 1) ke provider memakai `driver` DB (`openai_compatible`/`gemini`), opsional `model_id` (default model aktif pertama). Hasil disimpan ke `last_test_status`, `last_test_at`, `last_error`; pesan error diredaksi (key asli, Bearer, query `key=`) dan dipotong maks. 500 karakter. Tahap 4 hanya melaporkan 429 (`rate_limited`) tanpa mengubah `cooldown_until`.
 - Impor key `.env` sekali jalan: `docker compose exec app php artisan ai:import-env-keys --dry-run`, lalu tanpa `--dry-run`. Idempoten; key disimpan terenkripsi.
 - `AIProviderAndModelSeeder` mengisi `driver`/`timeout` dari `config/ai.php`.
 - Enkripsi bergantung `APP_KEY`: cadangkan `APP_KEY` + database sebelum menghapus key dari `.env`.
-- Tahap berikutnya (belum ada): UI CRUD `/ai-settings`, endpoint tes koneksi, rotasi key saat 429, PHPUnit.
+- Tahap berikutnya (belum ada): rotasi key otomatis saat 429 (`cooldown_until` + priority berikutnya) dan PHPUnit test.
 
 ## Chat
 

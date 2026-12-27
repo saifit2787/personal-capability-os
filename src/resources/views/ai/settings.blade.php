@@ -127,8 +127,19 @@
         .badge.off { color: var(--muted); }
         .badge.warn { color: var(--warn-text); border-color: var(--warn-border); background: var(--warn-bg); }
         .badge.free { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
+        .badge.ok { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
+        .badge.fail { color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg); }
         .badge.paid { color: #b45309; border-color: var(--warn-border); background: var(--warn-bg); }
         .badge.tier { color: var(--primary); border-color: rgba(99, 102, 241, .35); }
+
+        .test-result {
+            margin-top: 5px; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--border);
+            font-size: 12.5px; max-width: 430px; word-break: break-word;
+        }
+        .test-result.ok { color: var(--ok); border-color: var(--ok-border); background: var(--ok-bg); }
+        .test-result.warn { color: var(--warn-text); border-color: var(--warn-border); background: var(--warn-bg); }
+        .test-result.fail { color: var(--danger); border-color: var(--danger-border); background: var(--danger-bg); }
+        .test-meta { margin-top: 2px; font-size: 11.5px; opacity: .85; }
 
         .table-wrap { overflow-x: auto; }
         table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -208,7 +219,8 @@
     <div class="info">
         API key disimpan terenkripsi menggunakan <b>APP_KEY</b> dan tidak pernah dikirim balik ke browser — hanya ditampilkan sebagai
         <span class="mask">••••abcd</span>. Jika provider belum punya baris key di database, router masih memakai API key dari
-        <code>.env</code> sebagai fallback sementara. Tes koneksi dan rotasi otomatis saat 429 akan ditambahkan pada tahap berikutnya.
+        <code>.env</code> sebagai fallback sementara. Tombol <b>Tes</b> mengirim request minimal (maks. 1 token) ke provider dan
+        menyimpan status di baris key. Rotasi otomatis saat 429 akan ditambahkan pada tahap berikutnya.
     </div>
 
     <div class="error" id="error" hidden></div>
@@ -232,11 +244,27 @@
         { k: 'reasoning', l: 'reasoning' }
     ];
 
+    var TEST_LABELS = {
+        ok: 'OK',
+        invalid_key: 'Key ditolak',
+        not_found: 'Endpoint/model tidak ditemukan',
+        rate_limited: 'Rate limit (429)',
+        bad_request: 'Permintaan ditolak (400)',
+        server_error: 'Error server (5xx)',
+        timeout: 'Timeout',
+        connection_error: 'Gagal terhubung',
+        invalid_response: 'Respons tidak valid',
+        config_error: 'Konfigurasi error',
+        http_error: 'Error HTTP'
+    };
+
     var state = {
         providers: [],
         providerForm: null,
         modelForm: null,
-        keyForm: null
+        keyForm: null,
+        testingKeyId: null,
+        lastTest: null
     };
 
     /* ---------- Util ---------- */
@@ -299,6 +327,14 @@
     }
     function isCooling(k) {
         return !!(k.cooldown_until && new Date(k.cooldown_until).getTime() > Date.now());
+    }
+    function testLabel(status) {
+        return TEST_LABELS[status] || status || '';
+    }
+    function testBadgeClass(status) {
+        if (status === 'ok') { return 'ok'; }
+        if (status === 'rate_limited') { return 'warn'; }
+        return 'fail';
     }
     function tierOptions(selected) {
         return TIERS.map(function (t) {
@@ -422,14 +458,37 @@
             status += ' <span class="badge warn">Cooldown s/d ' + esc(fmtDate(k.cooldown_until, true)) + '</span>';
         }
 
+        var currentResult = state.lastTest && String(state.lastTest.keyId) === String(k.id)
+            ? state.lastTest
+            : null;
+
         var test = '';
         if (k.last_test_status) {
-            test = '<div class="muted small">Tes terakhir: ' + esc(k.last_test_status) +
-                (k.last_test_at ? ' · ' + esc(fmtDate(k.last_test_at, true)) : '') + '</div>';
+            var statusClass = testBadgeClass(k.last_test_status);
+            var message = currentResult && currentResult.message ? currentResult.message : k.last_error;
+            var meta = [];
+
+            if (currentResult) {
+                if (currentResult.http_status != null) { meta.push('HTTP ' + currentResult.http_status); }
+                if (currentResult.latency_ms != null) { meta.push(currentResult.latency_ms + ' ms'); }
+                if (currentResult.model_key) { meta.push('model ' + currentResult.model_key); }
+            }
+
+            test = '<div class="small">Tes terakhir: <span class="badge ' + statusClass + '">' +
+                esc(testLabel(k.last_test_status)) + '</span>' +
+                (k.last_test_at ? ' <span class="muted">' + esc(fmtDate(k.last_test_at, true)) + '</span>' : '') + '</div>';
+
+            if (message) {
+                test += '<div class="test-result ' + statusClass + '">' + esc(message) +
+                    (meta.length ? '<div class="test-meta">' + esc(meta.join(' · ')) + '</div>' : '') + '</div>';
+            } else if (meta.length) {
+                test += '<div class="small muted">' + esc(meta.join(' · ')) + '</div>';
+            }
+        } else if (k.last_error) {
+            test = '<div class="test-result fail">' + esc(k.last_error) + '</div>';
         }
-        if (k.last_error) {
-            test += '<div class="muted small">' + esc(k.last_error) + '</div>';
-        }
+
+        var isTesting = state.testingKeyId && String(state.testingKeyId) === String(k.id);
 
         return '<tr>' +
             '<td>' + esc(k.label) + '</td>' +
@@ -437,6 +496,7 @@
             '<td>' + esc(k.priority) + '</td>' +
             '<td>' + status + test + '</td>' +
             '<td class="actions-cell">' +
+                '<button type="button" class="btn sm" data-act="test-key" data-provider="' + p.id + '" data-id="' + k.id + '"' + (state.testingKeyId ? ' disabled' : '') + '>' + (isTesting ? 'Menguji...' : 'Tes') + '</button>' +
                 '<button type="button" class="btn sm" data-act="edit-key" data-provider="' + p.id + '" data-id="' + k.id + '">Ubah</button>' +
                 '<button type="button" class="btn sm danger" data-act="delete-key" data-provider="' + p.id + '" data-id="' + k.id + '">Hapus</button>' +
             '</td>' +
@@ -576,6 +636,33 @@
         }).catch(function (e) { showError(e.message); });
     }
 
+    function testKey(providerId, keyId) {
+        if (state.testingKeyId) { return; }
+        var k = findKey(providerId, keyId);
+        if (!k) { return; }
+        hideError();
+        state.testingKeyId = k.id;
+        state.lastTest = null;
+        render();
+
+        api('POST', '/api/ai-settings/keys/' + k.id + '/test', {}).then(function (j) {
+            state.lastTest = {
+                keyId: k.id,
+                status: j.test_status,
+                message: j.message,
+                http_status: j.http_status,
+                latency_ms: j.latency_ms,
+                model_key: j.model_key
+            };
+            state.testingKeyId = null;
+            return load();
+        }).catch(function (err) {
+            state.testingKeyId = null;
+            render();
+            showError(err.message);
+        });
+    }
+
     function saveKey() {
         var root = $('key-form');
         if (!root) { return; }
@@ -598,6 +685,7 @@
 
         req.then(function () {
             state.keyForm = null;
+            state.lastTest = null;
             return load();
         }).catch(function (e) { showError(e.message); });
     }
@@ -714,6 +802,7 @@
             }).catch(function (err) { showError(err.message); });
             return;
         }
+        if (act === 'test-key') { testKey(providerId, id); return; }
         if (act === 'save-provider') { saveProvider(); return; }
         if (act === 'save-model') { saveModel(); return; }
         if (act === 'save-key') { saveKey(); }
