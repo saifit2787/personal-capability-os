@@ -81,13 +81,14 @@ Status sesi terbaru: [[HANDOFF]]
 - **Jawaban terpotong:** `ModelRouter` meneruskan jawaban maksimal dua kali; chat tidak lagi mengirim `max_tokens`.
 - **Renderer Markdown:** perbaikan blok kode.
 
-### Tambahan 28 Desember — Pengaturan AI Tahap 1–4
+### Tambahan 28 Desember — Pengaturan AI Tahap 1–5
 - **Skema:** `ai_providers` mendapat `driver` (`openai_compatible`/`gemini`) dan `timeout`; tabel `ai_provider_keys` menyimpan API key terenkripsi (`cast encrypted`), `priority`, `is_active`, `cooldown_until`, status tes.
 - **Model & command:** `AIProvider`, `AIProviderKey` (masking `••••abcd`), `AIModel`; `php artisan ai:import-env-keys [--dry-run]` mengimpor key `.env` secara idempoten.
 - **Router:** `ModelRouter` membaca konfigurasi provider & key dari database (key aktif, tidak cooldown, urut priority); `.env` tetap fallback sementara. Dropdown `/chat` memakai `hasUsableKey()`.
 - **UI CRUD `/ai-settings`:** kelola provider, model, dan API key lewat halaman wajib login dan endpoint `/api/ai-settings` (middleware `pcos`). Key hanya tampil tersamar `••••abcd`; update key kosong mempertahankan key lama.
-- **Tes koneksi:** `POST /api/ai-settings/keys/{key}/test` mengirim request minimal ke provider sesuai driver, menyimpan `last_test_status`/`last_test_at`/`last_error`, dan mendiagnosa 401/403, 404, 429, 400, 5xx, timeout, serta gangguan koneksi dengan redaksi key. Tombol **Tes** tersedia di tiap baris key. Tahap 4 belum melakukan cooldown/rotasi otomatis saat 429.
-- **Status:** Tahap 1–4 selesai; rotasi 429 dan PHPUnit menyusul. Detail di `HANDOFF.md` bagian 9.
+- **Tes koneksi:** `POST /api/ai-settings/keys/{key}/test` mengirim request minimal ke provider sesuai driver, menyimpan `last_test_status`/`last_test_at`/`last_error`, dan mendiagnosa 401/403, 404, 429, 400, 5xx, timeout, serta gangguan koneksi dengan redaksi key. Tombol **Tes** tersedia di tiap baris key; endpoint tes manual tidak mengubah cooldown.
+- **Rotasi 429:** saat dispatch nyata mendapat HTTP 429, `ModelRouter` menandai key itu `cooldown_until` (default 60 detik atau `Retry-After` jika lebih lama) lalu otomatis mencoba key berikutnya pada provider yang sama urut prioritas sebelum fallback ke provider lain. Error non-429 tidak merotasi key; key kembali tersedia otomatis setelah cooldown lewat.
+- **Status:** Tahap 1–5 selesai; PHPUnit menyusul. Detail di `HANDOFF.md` bagian 9.
 
 ### 🚧 Masalah yang Diketahui
 - **Model gratis OpenCode tidak bisa dipakai lewat API.** Request dari aplikasi ditolak (`Model is unavailable` / `FreeUsageLimitError`), sedangkan OpenCode CLI berhasil karena memakai akses gratis bawaannya sendiri. Pilihan: nonaktifkan provider (`ai_providers.is_active = 0`) atau pakai model Zen berbayar (tanpa akhiran `-free`, set `is_free = 0`). Aplikasi tetap berjalan karena auto-fallback ke provider lain.

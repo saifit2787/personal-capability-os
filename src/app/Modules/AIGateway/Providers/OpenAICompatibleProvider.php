@@ -5,6 +5,7 @@ namespace App\Modules\AIGateway\Providers;
 use App\Modules\AIGateway\Contracts\AIProviderInterface;
 use App\Modules\AIGateway\DTO\AIRequest;
 use App\Modules\AIGateway\DTO\AIResponse;
+use App\Modules\AIGateway\Exceptions\ProviderHttpException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -28,14 +29,17 @@ class OpenAICompatibleProvider implements AIProviderInterface
         return $this->providerName;
     }
 
-    public function supportsTools(): bool { return true; }
+    public function supportsTools(): bool
+    {
+        return true;
+    }
 
     public function generate(AIRequest $request): AIResponse
     {
         $apiKey = $this->config['api_key'] ?? null;
 
         if (! $apiKey) {
-            throw new RuntimeException(strtoupper($this->providerName) . '_API_KEY belum diset di file .env.');
+            throw new RuntimeException(strtoupper($this->providerName).'_API_KEY belum diset di file .env.');
         }
 
         $baseUrl = rtrim($this->config['base_url'] ?? '', '/');
@@ -78,9 +82,7 @@ class OpenAICompatibleProvider implements AIProviderInterface
         $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
 
         if ($response->failed()) {
-            throw new RuntimeException(
-                "{$this->providerName} API error ({$response->status()}): " . $response->body()
-            );
+            throw ProviderHttpException::fromResponse($this->providerName, $response);
         }
 
         $data = $response->json();

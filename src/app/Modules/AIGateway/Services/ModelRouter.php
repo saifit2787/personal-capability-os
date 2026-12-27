@@ -5,6 +5,7 @@ namespace App\Modules\AIGateway\Services;
 use App\Modules\AIGateway\Contracts\AIProviderInterface;
 use App\Modules\AIGateway\DTO\AIRequest;
 use App\Modules\AIGateway\DTO\AIResponse;
+use App\Modules\AIGateway\Exceptions\ProviderHttpException;
 use App\Modules\AIGateway\Models\AIProviderKey;
 use App\Modules\AIGateway\Providers\GeminiProvider;
 use App\Modules\AIGateway\Providers\MockProvider;
@@ -168,29 +169,48 @@ class ModelRouter
      */
     public function resolveApiKey(?int $providerId, string $providerName): ?string
     {
-        if ($providerId !== null) {
-            $keys = AIProviderKey::query()
-                ->where('provider_id', $providerId)
-                ->orderBy('priority')
-                ->orderBy('id')
-                ->get();
+        return $this->resolveApiKeyWithRecord($providerId, $providerName)['secret'];
+    }
 
-            if ($keys->isNotEmpty()) {
-                $available = $keys->first(
-                    fn (AIProviderKey $key) => $key->is_active && ! $key->isInCooldown()
-                );
+    /**
+     * Seperti resolveApiKey(), tetapi juga mengembalikan baris key yang dipakai
+     * agar ModelRouter bisa menandai cooldown saat provider membalas HTTP 429.
+     *
+     * @return array{key: AIProviderKey|null, secret: string|null}
+     */
+    protected function resolveApiKeyWithRecord(?int $providerId, string $providerName): array
+    {
+        if ($providerId !== null) {
+            $hasRows = AIProviderKey::query()
+                ->where('provider_id', $providerId)
+                ->exists();
+
+            if ($hasRows) {
+                $available = AIProviderKey::query()
+                    ->where('provider_id', $providerId)
+                    ->available()
+                    ->orderBy('priority')
+                    ->orderBy('id')
+                    ->first();
+
+                if (! $available) {
+                    return ['key' => null, 'secret' => null];
+                }
 
                 try {
-                    return $available?->api_key;
+                    return ['key' => $available, 'secret' => $available->api_key];
                 } catch (DecryptException) {
-                    return null;
+                    return ['key' => $available, 'secret' => null];
                 }
             }
         }
 
         $envKey = config("ai.providers.{$providerName}.api_key");
 
-        return filled($envKey) ? (string) $envKey : null;
+        return [
+            'key' => null,
+            'secret' => filled($envKey) ? (string) $envKey : null,
+        ];
     }
 
     /** Apakah provider punya key yang bisa dipakai (DB atau fallback .env). */
@@ -253,90 +273,123 @@ class ModelRouter
             $isFallback = $index > 0;
             $providerName = $candidate['provider_name'];
             $modelKey = $request->model ?? $candidate['model_key'];
-            $start = hrtime(true);
 
-            try {
-                $apiKey = $this->resolveApiKey($candidate['provider_id'] ?? null, $providerName);
-                $providerConfig = $this->providerConfig($candidate, $apiKey);
+            while (true) {
+                $start = hrtime(true);
+                $keyRecord = null;
+                $apiKey = null;
 
-                if (($providerConfig['driver'] ?? null) !== 'mock' && blank($apiKey)) {
-                    throw new RuntimeException("API key untuk provider [{$providerName}] tidak tersedia (nonaktif, cooldown, atau belum diisi).");
-                }
+                try {
+                    $keyAttempt = $this->resolveApiKeyWithRecord($candidate['provider_id'] ?? null, $providerName);
+                    $keyRecord = $keyAttempt['key'];
+                    $apiKey = $keyAttempt['secret'];
+                    $providerConfig = $this->providerConfig($candidate, $apiKey);
 
-                $adapter = $this->makeProvider($providerName, $providerConfig);
-                $providerTools = $adapter->supportsTools() ? $request->tools : [];
+                    if (($providerConfig['driver'] ?? null) !== 'mock' && blank($apiKey)) {
+                        throw new RuntimeException("API key untuk provider [{$providerName}] tidak tersedia (nonaktif, cooldown, atau belum diisi).");
+                    }
 
-                $routedRequest = new AIRequest(
-                    messages: $request->messages,
-                    taskType: $request->taskType,
-                    priority: $request->priority,
-                    model: $modelKey,
-                    temperature: $request->temperature,
-                    maxTokens: $request->maxTokens,
-                    metadata: $request->metadata,
-                    tools: $providerTools,
-                );
+                    $adapter = $this->makeProvider($providerName, $providerConfig);
+                    $providerTools = $adapter->supportsTools() ? $request->tools : [];
 
-                $messages = $routedRequest->messages;
-                $response = null;
-                for ($turn = 0; $turn < 6; $turn++) {
-                    $turnRequest = new AIRequest(
-                        messages: $messages,
-                        taskType: $routedRequest->taskType,
-                        priority: $routedRequest->priority,
-                        model: $routedRequest->model,
-                        temperature: $routedRequest->temperature,
-                        maxTokens: $routedRequest->maxTokens,
-                        metadata: $routedRequest->metadata,
-                        tools: $routedRequest->tools,
+                    $routedRequest = new AIRequest(
+                        messages: $request->messages,
+                        taskType: $request->taskType,
+                        priority: $request->priority,
+                        model: $modelKey,
+                        temperature: $request->temperature,
+                        maxTokens: $request->maxTokens,
+                        metadata: $request->metadata,
+                        tools: $providerTools,
                     );
-                    $response = $adapter->generate($turnRequest);
-                    if ($response->toolCalls === [] || $routedRequest->tools === []) {
-                        break;
+
+                    $messages = $routedRequest->messages;
+                    $response = null;
+                    for ($turn = 0; $turn < 6; $turn++) {
+                        $turnRequest = new AIRequest(
+                            messages: $messages,
+                            taskType: $routedRequest->taskType,
+                            priority: $routedRequest->priority,
+                            model: $routedRequest->model,
+                            temperature: $routedRequest->temperature,
+                            maxTokens: $routedRequest->maxTokens,
+                            metadata: $routedRequest->metadata,
+                            tools: $routedRequest->tools,
+                        );
+                        $response = $adapter->generate($turnRequest);
+                        if ($response->toolCalls === [] || $routedRequest->tools === []) {
+                            break;
+                        }
+                        $messages[] = $response->raw['choices'][0]['message'] ?? ['role' => 'assistant', 'content' => $response->content];
+                        foreach ($response->toolCalls as $call) {
+                            $function = $call['function'] ?? [];
+                            $arguments = json_decode($function['arguments'] ?? '{}', true);
+                            $result = app(ProjectFileTools::class)->execute((string) ($function['name'] ?? ''), is_array($arguments) ? $arguments : []);
+                            $messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'] ?? '', 'content' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+                        }
                     }
-                    $messages[] = $response->raw['choices'][0]['message'] ?? ['role' => 'assistant', 'content' => $response->content];
-                    foreach ($response->toolCalls as $call) {
-                        $function = $call['function'] ?? [];
-                        $arguments = json_decode($function['arguments'] ?? '{}', true);
-                        $result = app(ProjectFileTools::class)->execute((string) ($function['name'] ?? ''), is_array($arguments) ? $arguments : []);
-                        $messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'] ?? '', 'content' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
+
+                    if ($response === null || $response->toolCalls !== []) {
+                        throw new InvalidArgumentException('Model melampaui batas siklus tool call.');
                     }
+
+                    $response = $this->continueIncompleteResponse($adapter, $routedRequest, $messages, $response);
+
+                    $this->usageTracker->recordSuccess(
+                        request: $routedRequest,
+                        response: $response,
+                        providerId: $candidate['provider_id'],
+                        modelId: $candidate['model_id'],
+                        isFallback: $isFallback,
+                    );
+
+                    return $response;
+                } catch (Throwable $e) {
+                    $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
+
+                    $this->usageTracker->recordFailure(
+                        request: $request,
+                        providerName: $providerName,
+                        modelKey: $modelKey,
+                        latencyMs: $latencyMs,
+                        errorMessage: $e->getMessage(),
+                        providerId: $candidate['provider_id'],
+                        modelId: $candidate['model_id'],
+                        isFallback: $isFallback,
+                    );
+
+                    $lastException = $e;
+
+                    if ($keyRecord !== null && $e instanceof ProviderHttpException && $e->status === 429) {
+                        $this->coolDownKey($keyRecord, $e->retryAfterSeconds);
+
+                        $nextAttempt = $this->resolveApiKeyWithRecord($candidate['provider_id'] ?? null, $providerName);
+
+                        if ($nextAttempt['key'] !== null) {
+                            continue;
+                        }
+                    }
+
+                    break;
                 }
-
-                if ($response === null || $response->toolCalls !== []) {
-                    throw new InvalidArgumentException('Model melampaui batas siklus tool call.');
-                }
-
-                $response = $this->continueIncompleteResponse($adapter, $routedRequest, $messages, $response);
-
-                $this->usageTracker->recordSuccess(
-                    request: $routedRequest,
-                    response: $response,
-                    providerId: $candidate['provider_id'],
-                    modelId: $candidate['model_id'],
-                    isFallback: $isFallback,
-                );
-
-                return $response;
-            } catch (Throwable $e) {
-                $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
-
-                $this->usageTracker->recordFailure(
-                    request: $request,
-                    providerName: $providerName,
-                    modelKey: $modelKey,
-                    latencyMs: $latencyMs,
-                    errorMessage: $e->getMessage(),
-                    providerId: $candidate['provider_id'],
-                    modelId: $candidate['model_id'],
-                    isFallback: $isFallback,
-                );
-
-                $lastException = $e;
             }
         }
 
         throw $lastException;
+    }
+
+    /**
+     * Tandai key sedang cooldown setelah provider membalas HTTP 429.
+     * Durasi memakai nilai terbesar antara default config dan Retry-After.
+     */
+    protected function coolDownKey(AIProviderKey $key, ?int $retryAfterSeconds): void
+    {
+        $defaultSeconds = max(1, (int) config('ai.key_cooldown_seconds', 60));
+        $seconds = max($defaultSeconds, (int) ($retryAfterSeconds ?? 0));
+
+        $key->forceFill([
+            'cooldown_until' => now()->addSeconds($seconds),
+        ])->save();
     }
 
     /** Minta provider menyelesaikan jawaban yang berhenti di batas token atau tengah kalimat. */

@@ -58,11 +58,12 @@ POST /api/ai/generate  ->  AIResourceController
 - Key asli tidak pernah dikirim ke frontend. Gunakan `masked_key` (`••••abcd`) atau `AIProviderKey::maskString()`.
 - `ModelRouter` membaca konfigurasi provider & key dari DB: key `is_active = true`, tidak cooldown, urut `priority` lalu `id`. `.env` hanya fallback bila provider belum punya baris key sama sekali (atau tabel belum terisi). Baris key yang ada tapi semuanya nonaktif/cooldown tidak boleh fallback ke `.env`.
 - Halaman `/ai-settings` (wajib login) + endpoint `/api/ai-settings` (middleware `pcos`) untuk CRUD provider/model/key. Key hanya dikirim sebagai `masked_key`; update key dengan `api_key` kosong mempertahankan key lama.
-- `POST /api/ai-settings/keys/{key}/test` mengirim request minimal (`max_tokens`/`maxOutputTokens` = 1) ke provider memakai `driver` DB (`openai_compatible`/`gemini`), opsional `model_id` (default model aktif pertama). Hasil disimpan ke `last_test_status`, `last_test_at`, `last_error`; pesan error diredaksi (key asli, Bearer, query `key=`) dan dipotong maks. 500 karakter. Tahap 4 hanya melaporkan 429 (`rate_limited`) tanpa mengubah `cooldown_until`.
+- `POST /api/ai-settings/keys/{key}/test` mengirim request minimal (`max_tokens`/`maxOutputTokens` = 1) ke provider memakai `driver` DB (`openai_compatible`/`gemini`), opsional `model_id` (default model aktif pertama). Hasil disimpan ke `last_test_status`, `last_test_at`, `last_error`; pesan error diredaksi (key asli, Bearer, query `key=`) dan dipotong maks. 500 karakter. Endpoint tes manual tetap diagnostik dan tidak mengubah `cooldown_until`.
+- Rotasi 429: `ModelRouter::dispatch()` mencoba key DB aktif/non-cooldown urut `priority` lalu `id`; jika provider membalas HTTP 429 (`ProviderHttpException`), key ditandai `cooldown_until = now() + max(AI_KEY_COOLDOWN_SECONDS, Retry-After)` (default 60 detik), lalu router mencoba key berikutnya pada provider yang sama sebelum fallback ke provider lain. Error non-429 tidak merotasi key. Key cooldown otomatis tersedia lagi setelah waktunya lewat. Provider tanpa baris key DB memakai fallback `.env` dan tidak bisa di-cooldown; provider yang punya baris key tapi semuanya nonaktif/cooldown tidak fallback ke `.env`.
 - Impor key `.env` sekali jalan: `docker compose exec app php artisan ai:import-env-keys --dry-run`, lalu tanpa `--dry-run`. Idempoten; key disimpan terenkripsi.
 - `AIProviderAndModelSeeder` mengisi `driver`/`timeout` dari `config/ai.php`.
 - Enkripsi bergantung `APP_KEY`: cadangkan `APP_KEY` + database sebelum menghapus key dari `.env`.
-- Tahap berikutnya (belum ada): rotasi key otomatis saat 429 (`cooldown_until` + priority berikutnya) dan PHPUnit test.
+- Tahap berikutnya (belum ada): PHPUnit test (enkripsi, rotasi 429, fallback `.env`, tes koneksi) sebelum key `.env` dihapus.
 
 ## Chat
 

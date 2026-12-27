@@ -10,6 +10,8 @@ return [
     'default' => env('AI_DEFAULT_PROVIDER', 'groq'),
     'fallback_order' => array_filter(explode(',', env('AI_FALLBACK_ORDER', 'openrouter,cloudflare,opencode,gemini,mistral_local'))),
     'daily_token_budget' => (int) env('AI_DAILY_TOKEN_BUDGET', 100000),
+    // Cooldown key (detik) saat provider membalas HTTP 429.
+    'key_cooldown_seconds' => (int) env('AI_KEY_COOLDOWN_SECONDS', 60),
 
     'providers' => [
         'mock' => [
@@ -64,7 +66,7 @@ return [
             'driver' => 'openai_compatible',
             'api_key' => env('CLOUDFLARE_API_TOKEN'),
             // URL Workers AI memuat Account ID, jadi dirakit dari .env
-            'base_url' => 'https://api.cloudflare.com/client/v4/accounts/' . env('CLOUDFLARE_ACCOUNT_ID') . '/ai/v1',
+            'base_url' => 'https://api.cloudflare.com/client/v4/accounts/'.env('CLOUDFLARE_ACCOUNT_ID').'/ai/v1',
             'model' => env('CLOUDFLARE_MODEL', '@cf/zai-org/glm-4.7-flash'),
             'timeout' => env('AI_TIMEOUT', 60),
         ],

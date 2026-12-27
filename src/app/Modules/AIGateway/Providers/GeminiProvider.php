@@ -5,6 +5,7 @@ namespace App\Modules\AIGateway\Providers;
 use App\Modules\AIGateway\Contracts\AIProviderInterface;
 use App\Modules\AIGateway\DTO\AIRequest;
 use App\Modules\AIGateway\DTO\AIResponse;
+use App\Modules\AIGateway\Exceptions\ProviderHttpException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -19,7 +20,10 @@ class GeminiProvider implements AIProviderInterface
         return 'gemini';
     }
 
-    public function supportsTools(): bool { return false; }
+    public function supportsTools(): bool
+    {
+        return false;
+    }
 
     public function generate(AIRequest $request): AIResponse
     {
@@ -44,6 +48,7 @@ class GeminiProvider implements AIProviderInterface
                 $systemInstruction = [
                     'parts' => [['text' => $text]],
                 ];
+
                 continue;
             }
 
@@ -76,9 +81,7 @@ class GeminiProvider implements AIProviderInterface
         $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
 
         if ($response->failed()) {
-            throw new RuntimeException(
-                "Gemini API error ({$response->status()}): " . $response->body()
-            );
+            throw ProviderHttpException::fromResponse('Gemini', $response);
         }
 
         $data = $response->json();

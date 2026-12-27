@@ -156,9 +156,9 @@ Rujukan lengkap dan aturan teknis ada di `src/AGENTS.md` → **Menambah provider
 5. Aktivasi dari root: `docker compose exec app php artisan config:clear`; `docker compose exec app php artisan db:seed --class=AIProviderAndModelSeeder --force`; `docker compose restart app worker`.
 6. Verifikasi model muncul di dropdown `/chat` atau `GET /api/chat/models`. Endpoint hanya menampilkan provider/model aktif yang API key-nya tersedia. Uji call dengan model pilihan; mode Otomatis juga dipengaruhi `AI_DEFAULT_PROVIDER`, tier/prioritas, dan budget.
 
-## 9. Pengaturan AI (`/ai-settings`) — Tahap 1–4 (2026-12-28)
+## 9. Pengaturan AI (`/ai-settings`) — Tahap 1–5 (2026-12-28)
 
-Status: Tahap 1–4 selesai dan terverifikasi; Tahap 5–6 belum dikerjakan. `.env` masih dipakai sebagai fallback — **jangan hapus API key dari `.env` sebelum Tahap 6 selesai.**
+Status: Tahap 1–5 selesai dan terverifikasi; Tahap 6 belum dikerjakan. `.env` masih dipakai sebagai fallback — **jangan hapus API key dari `.env` sebelum Tahap 6 selesai.**
 
 ### Tahap 1 — Database, Model, Impor `.env`
 - Migrasi `2026_12_28_100000_create_ai_provider_keys` (Ran):
@@ -188,7 +188,13 @@ Status: Tahap 1–4 selesai dan terverifikasi; Tahap 5–6 belum dikerjakan. `.e
 - Redaksi: key asli/URL-encoded → `••••abcd`; pola `Bearer`, `?key=`, `x-goog-api-key`, token umum → `[REDACTED]`.
 - UI `/ai-settings`: tombol **Tes** per key, tampilan status berwarna + pesan + HTTP status/latency/model. Tahap 4 belum mengubah `cooldown_until` atau merotasi key saat 429.
 
+### Tahap 5 — Rotasi key otomatis saat HTTP 429
+- `ProviderHttpException` (baru) membawa `status` HTTP dan `retryAfterSeconds` dari header `Retry-After`; kelima adapter provider melempar exception ini saat respons gagal, dengan format pesan error yang sama.
+- `ModelRouter::resolveApiKeyWithRecord()` memilih baris key DB aktif/non-cooldown urut `priority` lalu `id` (scope `available()`), atau fallback `.env` jika provider belum punya baris key sama sekali. `resolveApiKey()` publik tetap dipertahankan.
+- Saat `ModelRouter::dispatch()` mendapat HTTP 429 dari key DB: catat kegagalan di `ai_usage_logs`, set `cooldown_until = now() + max(AI_KEY_COOLDOWN_SECONDS, Retry-After)` (default 60 detik via `config/ai.php`), lalu coba key berikutnya pada provider yang sama sebelum fallback ke kandidat provider lain. Jika semua key 429, exception 429 terakhir dilempar.
+- Error non-429 (401/403, 404, 400, 5xx, timeout) tidak mengubah cooldown dan tidak mencoba key lain pada provider yang sama. `last_test_*` tidak ditimpa oleh 429 runtime; endpoint tes manual Tahap 4 tetap diagnostik.
+- Fallback `.env` tidak punya baris key sehingga tidak bisa di-cooldown; provider yang punya baris key tapi semuanya nonaktif/cooldown tetap tidak fallback ke `.env`. Key otomatis tersedia lagi setelah `cooldown_until` lewat (tanpa cron).
+
 ### Lanjutan
-- Tahap 5: rotasi key otomatis saat HTTP 429 (`cooldown_until` + priority berikutnya).
 - Tahap 6: PHPUnit feature/unit test (enkripsi, rotasi 429, fallback `.env`, tes koneksi) sebelum key `.env` dihapus.
 - **Keamanan:** enkripsi bergantung pada `APP_KEY`; cadangkan `APP_KEY` dan database sebelum menghapus key dari `.env`. Jika `APP_KEY` berubah/hilang, key terenkripsi tidak bisa didekripsi.

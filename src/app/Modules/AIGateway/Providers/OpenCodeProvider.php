@@ -5,6 +5,7 @@ namespace App\Modules\AIGateway\Providers;
 use App\Modules\AIGateway\Contracts\AIProviderInterface;
 use App\Modules\AIGateway\DTO\AIRequest;
 use App\Modules\AIGateway\DTO\AIResponse;
+use App\Modules\AIGateway\Exceptions\ProviderHttpException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -19,7 +20,10 @@ class OpenCodeProvider implements AIProviderInterface
         return 'opencode';
     }
 
-    public function supportsTools(): bool { return false; }
+    public function supportsTools(): bool
+    {
+        return false;
+    }
 
     public function generate(AIRequest $request): AIResponse
     {
@@ -61,9 +65,7 @@ class OpenCodeProvider implements AIProviderInterface
         $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
 
         if ($response->failed()) {
-            throw new RuntimeException(
-                "OpenCode API error ({$response->status()}): " . $response->body()
-            );
+            throw ProviderHttpException::fromResponse('OpenCode', $response);
         }
 
         $data = $response->json();

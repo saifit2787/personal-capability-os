@@ -5,6 +5,7 @@ namespace App\Modules\AIGateway\Providers;
 use App\Modules\AIGateway\Contracts\AIProviderInterface;
 use App\Modules\AIGateway\DTO\AIRequest;
 use App\Modules\AIGateway\DTO\AIResponse;
+use App\Modules\AIGateway\Exceptions\ProviderHttpException;
 use Illuminate\Support\Facades\Http;
 use RuntimeException;
 
@@ -19,7 +20,10 @@ class OpenAIProvider implements AIProviderInterface
         return 'openai';
     }
 
-    public function supportsTools(): bool { return true; }
+    public function supportsTools(): bool
+    {
+        return true;
+    }
 
     public function generate(AIRequest $request): AIResponse
     {
@@ -61,9 +65,7 @@ class OpenAIProvider implements AIProviderInterface
         $latencyMs = (int) round((hrtime(true) - $start) / 1_000_000);
 
         if ($response->failed()) {
-            throw new RuntimeException(
-                "OpenAI API error ({$response->status()}): " . $response->body()
-            );
+            throw ProviderHttpException::fromResponse('OpenAI', $response);
         }
 
         $data = $response->json();
