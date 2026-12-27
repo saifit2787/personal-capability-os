@@ -7,8 +7,8 @@ return [
     |--------------------------------------------------------------------------
     | Pilihan: "mock", "openai", "gemini", "openrouter"
     */
-    'default' => env('AI_DEFAULT_PROVIDER', 'mock'),
-    'fallback_order' => array_filter(explode(',', env('AI_FALLBACK_ORDER', 'openrouter,gemini,opencode'))),
+    'default' => env('AI_DEFAULT_PROVIDER', 'groq'),
+    'fallback_order' => array_filter(explode(',', env('AI_FALLBACK_ORDER', 'openrouter,cloudflare,opencode,gemini,mistral_local'))),
     'daily_token_budget' => (int) env('AI_DAILY_TOKEN_BUDGET', 100000),
 
     'providers' => [
@@ -67,6 +67,22 @@ return [
             'base_url' => 'https://api.cloudflare.com/client/v4/accounts/' . env('CLOUDFLARE_ACCOUNT_ID') . '/ai/v1',
             'model' => env('CLOUDFLARE_MODEL', '@cf/zai-org/glm-4.7-flash'),
             'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
+        'mistral' => [
+            'driver' => 'openai_compatible',
+            'api_key' => env('MISTRAL_API_KEY'),
+            'base_url' => env('MISTRAL_BASE_URL', 'https://api.mistral.ai/openai/v1'),
+            'model' => env('MISTRAL_MODEL', 'mistral-small-latest'),
+            'timeout' => env('AI_TIMEOUT', 60),
+        ],
+
+        'mistral_local' => [
+            'driver' => 'openai_compatible',
+            'api_key' => env('MISTRAL_LOCAL_API_KEY', 'ollama'),
+            'base_url' => env('MISTRAL_LOCAL_BASE_URL', 'http://ollama:11434/v1'),
+            'model' => env('MISTRAL_LOCAL_MODEL', 'ministral-3:3b'),
+            'timeout' => (int) env('MISTRAL_LOCAL_TIMEOUT', 900),
         ],
 
     ],

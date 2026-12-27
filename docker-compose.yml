@@ -73,6 +73,18 @@ services:
     volumes:
       - redis_data:/data
     restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: pcos_ollama
+    volumes:
+      - ollama_data:/root/.ollama
+    environment:
+      OLLAMA_CONTEXT_LENGTH: 8192
+      OLLAMA_NUM_PARALLEL: 1
+      OLLAMA_KEEP_ALIVE: 10m
+      TZ: Asia/Jakarta
+    restart: unless-stopped
   
   worker:
     build:
@@ -94,3 +106,4 @@ services:
 volumes:
   db_data:
   redis_data:
+  ollama_data:
