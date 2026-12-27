@@ -63,7 +63,7 @@ POST /api/ai/generate  ->  AIResourceController
 - Impor key `.env` sekali jalan: `docker compose exec app php artisan ai:import-env-keys --dry-run`, lalu tanpa `--dry-run`. Idempoten; key disimpan terenkripsi.
 - `AIProviderAndModelSeeder` mengisi `driver`/`timeout` dari `config/ai.php`.
 - Enkripsi bergantung `APP_KEY`: cadangkan `APP_KEY` + database sebelum menghapus key dari `.env`.
-- Tahap 1–6 selesai. Test PHPUnit (`docker compose exec app php artisan test`) mencakup enkripsi/masking key, impor `.env`, rotasi 429/cooldown, fallback `.env`, CRUD `/api/ai-settings`, dan tes koneksi; memakai SQLite `:memory:` + `Http::fake()` tanpa request nyata. API key di `.env` belum dihapus (masih fallback) — cadangkan `APP_KEY` + database sebelum menghapusnya manual.
+- Tahap 1–6 selesai. Test PHPUnit (`docker compose exec app php artisan test`) mencakup enkripsi/masking key, impor `.env`, rotasi 429/cooldown, fallback `.env`, CRUD `/api/ai-settings`, dan tes koneksi; memakai SQLite `:memory:` + `Http::fake()` tanpa request nyata. API key AI di `.env` sudah dikosongkan setelah backup `APP_KEY` + database (backup di luar repo); key aktif hanya di database terenkripsi. Mengisi ulang variabel `.env` akan mengaktifkan fallback kembali.
 
 ## Chat
 

@@ -158,7 +158,7 @@ Rujukan lengkap dan aturan teknis ada di `src/AGENTS.md` → **Menambah provider
 
 ## 9. Pengaturan AI (`/ai-settings`) — Tahap 1–6 (2026-12-28)
 
-Status: Tahap 1–6 selesai dan terverifikasi. API key di `.env` belum dihapus dan masih menjadi fallback — **cadangkan `APP_KEY` + database sebelum menghapus key dari `.env` secara manual.**
+Status: Tahap 1–6 selesai dan terverifikasi. API key AI di `.env` sudah dikosongkan setelah backup `APP_KEY` + database (backup di luar repo); key aktif hanya tersimpan terenkripsi di database.
 
 ### Tahap 1 — Database, Model, Impor `.env`
 - Migrasi `2026_12_28_100000_create_ai_provider_keys` (Ran):
@@ -204,5 +204,5 @@ Status: Tahap 1–6 selesai dan terverifikasi. API key di `.env` belum dihapus d
 - Verifikasi: `docker compose exec app php artisan test --no-ansi` → **56 passed (498 assertions)**; `./vendor/bin/pint` pada file test baru bersih; `git diff --check` bersih.
 
 ### Lanjutan
-- Tahap 1–6 selesai. Hapus API key dari `.env` secara manual hanya setelah cadangan `APP_KEY` + database dibuat; `.env` saat ini masih menjadi fallback.
+- Tahap 1–6 selesai. API key AI di `.env` sudah dikosongkan setelah backup `APP_KEY` + database; mengisi ulang variabel tersebut akan mengaktifkan fallback `.env` kembali.
 - **Keamanan:** enkripsi bergantung pada `APP_KEY`; cadangkan `APP_KEY` dan database sebelum menghapus key dari `.env`. Jika `APP_KEY` berubah/hilang, key terenkripsi tidak bisa didekripsi.
