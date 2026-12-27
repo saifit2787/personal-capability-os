@@ -160,6 +160,7 @@
                 <a href="/chat" class="btn-refresh" style="text-decoration:none;display:inline-block;margin-top:0;">Chat</a>
                 <a href="/memory" class="btn-refresh" style="text-decoration:none;display:inline-block;margin-top:0;">Memori</a>
                 <a href="/tasks" class="btn-refresh" style="text-decoration:none;display:inline-block;margin-top:0;">Tugas</a>
+                <a href="/ai-settings" class="btn-refresh" style="text-decoration:none;display:inline-block;margin-top:0;">Pengaturan AI</a>
                 <form method="POST" action="{{ route('logout') }}" style="margin:0;">
                     @csrf
                     <button type="submit" class="btn-refresh">Keluar</button>

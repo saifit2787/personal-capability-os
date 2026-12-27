@@ -1,26 +1,27 @@
 <?php
 
+use App\Http\Controllers\AIBridgeController;
+use App\Http\Controllers\Api\AIResourceController;
+use App\Modules\AIGateway\Http\Controllers\AISettingsController;
+use App\Modules\Chat\Http\Controllers\ChatController;
+use App\Modules\Memory\Http\Controllers\MemoryController;
+use App\Modules\Projects\Http\Controllers\ContextCardController;
+use App\Modules\Projects\Http\Controllers\ProjectController;
+use App\Modules\Projects\Http\Controllers\ProjectTaskController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
-use App\Http\Controllers\Api\AIResourceController;
 use Illuminate\Support\Facades\Route;
-
-use App\Modules\Projects\Http\Controllers\ProjectController;
-use App\Modules\Memory\Http\Controllers\MemoryController;
-use App\Modules\Chat\Http\Controllers\ChatController;
-use App\Modules\Projects\Http\Controllers\ProjectTaskController;
-
-use App\Http\Controllers\AIBridgeController;
 
 // Route::get('/ai/summary', [AIResourceController::class, 'summary']);
 Route::get('/health', function () {
     $check = function (callable $fn): string {
         try {
             $fn();
+
             return 'ok';
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return 'error';
         }
     };
@@ -31,7 +32,7 @@ Route::get('/health', function () {
         'cache' => $check(function () {
             Cache::put('health_check', 'ok', 10);
             if (Cache::get('health_check') !== 'ok') {
-                throw new \RuntimeException('cache read failed');
+                throw new RuntimeException('cache read failed');
             }
         }),
     ];
@@ -55,14 +56,27 @@ Route::middleware('pcos')->group(function () {
 
     Route::post('/ai/generate-async', [AIResourceController::class, 'generateAsync']);
     Route::get('/ai/jobs/{jobId}', [AIResourceController::class, 'jobStatus']);
+
+    Route::prefix('ai-settings')->group(function () {
+        Route::get('/', [AISettingsController::class, 'index']);
+        Route::post('/providers', [AISettingsController::class, 'storeProvider']);
+        Route::patch('/providers/{provider}', [AISettingsController::class, 'updateProvider']);
+        Route::delete('/providers/{provider}', [AISettingsController::class, 'destroyProvider']);
+        Route::post('/providers/{provider}/models', [AISettingsController::class, 'storeModel']);
+        Route::patch('/models/{model}', [AISettingsController::class, 'updateModel']);
+        Route::delete('/models/{model}', [AISettingsController::class, 'destroyModel']);
+        Route::post('/providers/{provider}/keys', [AISettingsController::class, 'storeKey']);
+        Route::patch('/keys/{key}', [AISettingsController::class, 'updateKey']);
+        Route::delete('/keys/{key}', [AISettingsController::class, 'destroyKey']);
+    });
 });
 
 Route::middleware('pcos')->group(function () {
     Route::apiResource('projects', ProjectController::class);
-    Route::get('/projects/{project}/context-card', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'show']);
-    Route::put('/projects/{project}/context-card', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'update']);
-    Route::post('/projects/{project}/context-card/undo', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'undo']);
-    Route::get('/projects/{project}/context-card/status', [\App\Modules\Projects\Http\Controllers\ContextCardController::class, 'status']);
+    Route::get('/projects/{project}/context-card', [ContextCardController::class, 'show']);
+    Route::put('/projects/{project}/context-card', [ContextCardController::class, 'update']);
+    Route::post('/projects/{project}/context-card/undo', [ContextCardController::class, 'undo']);
+    Route::get('/projects/{project}/context-card/status', [ContextCardController::class, 'status']);
     Route::get('/projects/{project}/tasks', [ProjectTaskController::class, 'index']);
     Route::post('/projects/{project}/tasks', [ProjectTaskController::class, 'store']);
     Route::patch('/tasks/{task}', [ProjectTaskController::class, 'update']);
@@ -84,8 +98,6 @@ Route::middleware('pcos')->group(function () {
     Route::post('/conversations/{conversation}/messages', [ChatController::class, 'send']);
     Route::patch('/conversations/{conversation}/messages/{message}', [ChatController::class, 'editMessage']);
 });
-
-
 
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/ai/read', [AIBridgeController::class, 'readCode']);

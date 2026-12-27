@@ -21,3 +21,4 @@ Route::get('/shared/{token}', [ChatController::class, 'shared'])->name('chat.sha
 Route::view('/memory', 'memory.index')->middleware('auth');
 Route::view('/tasks', 'tasks.index')->middleware('auth');
 Route::view('/ai-dashboard', 'ai.dashboard')->middleware('auth');
+Route::view('/ai-settings', 'ai.settings')->middleware('auth');

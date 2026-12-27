@@ -175,6 +175,7 @@
         <a href="/tasks" class="on">Tugas</a>
         <a href="/memory">Memori</a>
         <a href="/ai-dashboard">Dashboard AI</a>
+        <a href="/ai-settings">Pengaturan AI</a>
     </nav>
     <form method="POST" action="{{ route('logout') }}">
         @csrf
