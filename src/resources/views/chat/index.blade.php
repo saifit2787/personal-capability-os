@@ -7,52 +7,76 @@
     <title>Chat — Personal Capability OS</title>
     <style>
         :root {
-            --bg: #ffffff;
-            --side: #f6f7fb;
-            --text: #0f172a;
-            --muted: #64748b;
-            --border: #e2e6ee;
-            --input-bg: #ffffff;
-            --primary: #4f46e5;
-            --primary-hover: #4338ca;
-            --ring: rgba(79, 70, 229, .25);
-            --user-bg: #4f46e5;
-            --user-text: #ffffff;
-            --code-bg: #0f172a;
-            --code-text: #e2e8f0;
-            --inline-code: #eef0f7;
-            --danger: #b91c1c;
-            --danger-bg: #fef2f2;
-            --danger-border: #fecaca;
-            --hover: rgba(100, 116, 139, .12);
-            --ai-bg: #f8fafc;
-            --shadow: 0 10px 30px rgba(15, 23, 42, .08);
-            --shadow-sm: 0 2px 10px rgba(15, 23, 42, .05);
-            --accent-gradient: linear-gradient(135deg, #4f46e5, #7c3aed);
+            /* Satu palet hangat untuk sidebar dan area chat */
+            --bg: #f7f6f2;
+            --side: #f7f6f2;
+            --side-border: #e8e3d9;
+            --side-border-strong: #d8d1c4;
+            --side-text: #2b2824;
+            --side-muted: #857d71;
+            --side-hover: rgba(43, 40, 36, .055);
+            --side-active: rgba(43, 40, 36, .09);
+            --side-card: #fffefb;
+            --side-card-hover: #f2efe8;
+            --side-accent: #c2684a;
+            --side-accent-strong: #a9553a;
+            --side-ring: rgba(194, 104, 74, .22);
+            --text: #2b2824;
+            --muted: #857d71;
+            --border: #e8e3d9;
+            --input-bg: #fffefb;
+            --primary: #c2684a;
+            --primary-hover: #a9553a;
+            --ring: rgba(194, 104, 74, .22);
+            --user-bg: #b96246;
+            --user-text: #fffaf6;
+            --code-bg: #2b2824;
+            --code-text: #eee8de;
+            --inline-code: #ece7dd;
+            --danger: #a84232;
+            --danger-bg: #fbeeea;
+            --danger-border: #e8c4b8;
+            --hover: rgba(43, 40, 36, .055);
+            --ai-bg: #fffefb;
+            --shadow: 0 10px 30px rgba(60, 50, 38, .08);
+            --shadow-sm: 0 2px 10px rgba(60, 50, 38, .05);
+            --accent-gradient: linear-gradient(135deg, #c2684a, #a9553a);
         }
         @media (prefers-color-scheme: dark) {
             :root {
-                --bg: #0b0f1a;
-                --side: #0f1524;
-                --text: #e6e9f2;
-                --muted: #94a3b8;
-                --border: #252e42;
-                --input-bg: #111827;
-                --primary: #6366f1;
-                --primary-hover: #7c7ff5;
-                --ring: rgba(129, 140, 248, .35);
-                --user-bg: #4f46e5;
-                --code-bg: #060912;
-                --code-text: #e2e8f0;
-                --inline-code: #1a2236;
-                --danger: #fca5a5;
-                --danger-bg: #2a1215;
-                --danger-border: #5b1d22;
-                --hover: rgba(148, 163, 184, .12);
-                --ai-bg: #121a2c;
-                --shadow: 0 12px 34px rgba(0, 0, 0, .38);
+                --bg: #1f1e1b;
+                --side: #1f1e1b;
+                --side-border: #322f2a;
+                --side-border-strong: #46413a;
+                --side-text: #ece7dd;
+                --side-muted: #9c9589;
+                --side-hover: rgba(255, 255, 255, .055);
+                --side-active: rgba(255, 255, 255, .09);
+                --side-card: #262420;
+                --side-card-hover: #2e2c27;
+                --side-accent: #d98362;
+                --side-accent-strong: #e59a7c;
+                --side-ring: rgba(217, 131, 98, .28);
+                --text: #ece7dd;
+                --muted: #a39b8e;
+                --border: #322f2a;
+                --input-bg: #262420;
+                --primary: #d98362;
+                --primary-hover: #e59a7c;
+                --ring: rgba(217, 131, 98, .28);
+                --user-bg: #b96a4e;
+                --user-text: #fffaf6;
+                --code-bg: #171614;
+                --code-text: #e8e2d8;
+                --inline-code: #322f2a;
+                --danger: #f0a196;
+                --danger-bg: #331c18;
+                --danger-border: #5e3027;
+                --hover: rgba(255, 255, 255, .06);
+                --ai-bg: #262420;
+                --shadow: 0 12px 34px rgba(0, 0, 0, .35);
                 --shadow-sm: 0 2px 12px rgba(0, 0, 0, .22);
-                --accent-gradient: linear-gradient(135deg, #6366f1, #8b5cf6);
+                --accent-gradient: linear-gradient(135deg, #d98362, #b8684a);
             }
         }
 
@@ -70,86 +94,189 @@
 
         .app { display: flex; height: 100vh; height: 100dvh; }
 
-        /* ---------- Sidebar ---------- */
+        /* ---------- Sidebar (referensi Claude desktop) ---------- */
         .side {
-            width: 280px;
+            --side-w: 292px;
+            width: var(--side-w);
             flex: none;
             display: flex;
             flex-direction: column;
             background: var(--side);
-            border-right: 1px solid var(--border);
+            color: var(--side-text);
+            border-right: 1px solid var(--side-border);
+            transition: margin-left .24s cubic-bezier(.4, 0, .2, 1);
         }
-        .side-head { padding: 16px 14px 10px; }
-        .brand {
-            display: flex; align-items: center; gap: 10px;
-            font-weight: 600; font-size: 15px; margin-bottom: 14px;
+        @media (min-width: 801px) {
+            .app.side-collapsed .side { margin-left: calc(var(--side-w) * -1); }
         }
+        .side-head { padding: 18px 14px 8px; display: flex; flex-direction: column; gap: 10px; }
+        .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
         .logo-mark {
-            width: 30px; height: 30px; border-radius: 9px;
-            background: linear-gradient(135deg, #6366f1, #22d3ee);
-            display: grid; place-items: center; flex: none;
+            width: 32px; height: 32px; border-radius: 10px; flex: none;
+            background: linear-gradient(145deg, var(--side-accent), var(--side-accent-strong));
+            display: grid; place-items: center;
+            box-shadow: 0 2px 8px rgba(180, 92, 62, .28), inset 0 1px 0 rgba(255, 255, 255, .22);
         }
         .logo-mark svg { width: 17px; height: 17px; }
-        .new-btn {
-            width: 100%; height: 40px; border-radius: 10px;
-            border: 1px solid var(--border); background: var(--bg);
-            cursor: pointer; font-weight: 500; font-size: 14px;
-            transition: background .15s, border-color .15s;
+        .brand-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
+        .brand-name {
+            font-family: Georgia, "Times New Roman", serif;
+            font-size: 15.5px; font-weight: 600; letter-spacing: -.015em;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
         }
-        .new-btn:hover { background: var(--hover); }
-        .project-picker { width: 100%; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); font-size: 13px; }
-        .project-new { width: 100%; margin-bottom: 8px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); text-align: left; cursor: pointer; font-size: 13px; }
-        .project-new:hover { background: var(--hover); color: var(--text); }
-        .project-actions { display: flex; gap: 6px; margin: -3px 0 8px; }
-        .project-actions button { flex: 1; padding: 5px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--bg); color: var(--muted); cursor: pointer; font-size: 12px; }
-        .project-actions button:disabled { opacity: .45; cursor: default; }
-        .project-actions button:not(:disabled):hover { color: var(--text); background: var(--hover); }
-        .tasks { margin: 0 0 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--bg); font-size: 13px; }
-        .tasks summary { cursor: pointer; padding: 7px 10px; color: var(--muted); user-select: none; }
-        .tasks[open] summary { border-bottom: 1px solid var(--border); }
+        .brand-sub { font-size: 11px; color: var(--side-muted); letter-spacing: .02em; }
+        .collapse-btn {
+            width: 28px; height: 28px; flex: none; border: 0; border-radius: 8px;
+            background: transparent; color: var(--side-muted); cursor: pointer;
+            display: grid; place-items: center;
+            transition: background .15s, color .15s;
+        }
+        .collapse-btn:hover { background: var(--side-hover); color: var(--side-text); }
+        .collapse-btn svg { width: 17px; height: 17px; }
+        .new-btn {
+            width: 100%; height: 40px; padding: 0 12px;
+            display: flex; align-items: center; gap: 8px;
+            border: 1px solid var(--side-border); border-radius: 12px;
+            background: var(--side-card); color: var(--side-text);
+            cursor: pointer; font-weight: 550; font-size: 13.5px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, .03);
+            transition: background .15s, border-color .15s, box-shadow .15s;
+        }
+        .new-btn svg { width: 16px; height: 16px; color: var(--side-accent); flex: none; }
+        .new-btn:hover { background: var(--side-card-hover); border-color: var(--side-border-strong); box-shadow: 0 2px 6px rgba(0, 0, 0, .05); }
+        .new-btn:focus-visible { outline: none; border-color: var(--side-accent); box-shadow: 0 0 0 3px var(--side-ring); }
+        .project-box { display: flex; flex-direction: column; gap: 6px; }
+        .side-label {
+            padding: 2px 4px 0; font-size: 11px; font-weight: 650;
+            letter-spacing: .07em; text-transform: uppercase; color: var(--side-muted);
+        }
+        .project-picker {
+            width: 100%; height: 36px; margin: 0; padding: 0 30px 0 10px;
+            border: 1px solid var(--side-border); border-radius: 10px;
+            background-color: var(--side-card); color: var(--side-text);
+            font-size: 13px; cursor: pointer;
+            appearance: none; -webkit-appearance: none;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23857d71' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+            background-repeat: no-repeat; background-position: right 10px center;
+            text-overflow: ellipsis;
+            transition: border-color .15s, box-shadow .15s;
+        }
+        .project-picker:hover { border-color: var(--side-border-strong); }
+        .project-picker:focus { outline: none; border-color: var(--side-accent); box-shadow: 0 0 0 3px var(--side-ring); }
+        .project-picker:disabled { opacity: .5; cursor: not-allowed; }
+        .project-actions { display: flex; gap: 4px; }
+        .project-actions button, .project-new {
+            height: 28px; padding: 0 8px; border: 0; border-radius: 8px;
+            background: transparent; color: var(--side-muted); cursor: pointer;
+            font-size: 12px; text-align: center;
+            transition: background .15s, color .15s;
+        }
+        .project-actions button { flex: 1; }
+        .project-new { width: 100%; display: flex; align-items: center; gap: 6px; text-align: left; padding: 0 10px; }
+        .project-new svg { width: 13px; height: 13px; flex: none; }
+        .project-actions button:not(:disabled):hover, .project-new:hover { background: var(--side-hover); color: var(--side-text); }
+        .project-actions button:disabled { opacity: .4; cursor: default; }
+        .tasks { margin: 0; border: 1px solid var(--side-border); border-radius: 10px; background: var(--side-card); font-size: 12.5px; overflow: hidden; }
+        .tasks summary {
+            cursor: pointer; padding: 8px 10px; color: var(--side-muted); user-select: none;
+            list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+        }
+        .tasks summary::-webkit-details-marker { display: none; }
+        .tasks summary::after {
+            content: ''; width: 6px; height: 6px; flex: none;
+            border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+            transform: rotate(-45deg); transition: transform .15s; opacity: .8;
+        }
+        .tasks[open] summary { border-bottom: 1px solid var(--side-border); color: var(--side-text); }
+        .tasks[open] summary::after { transform: rotate(45deg); }
         .tasks-list { max-height: 190px; overflow-y: auto; padding: 4px; }
-        .task { display: flex; align-items: center; gap: 6px; padding: 3px 6px; border-radius: 7px; }
-        .task:hover { background: var(--hover); }
-        .task .tbadge { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
-        .tasks-link { display: block; padding: 2px 10px 8px; font-size: 12.5px; color: var(--muted); text-decoration: none; }
-        .tasks-link:hover { color: var(--text); }
+        .task { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 7px; }
+        .task:hover { background: var(--side-hover); }
+        .task .tbadge { font-size: 10.5px; color: var(--side-muted); border: 1px solid var(--side-border); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+        .tasks-link { display: block; padding: 4px 10px 8px; font-size: 12px; color: var(--side-muted); text-decoration: none; }
+        .tasks-link:hover { color: var(--side-accent); }
         .task .tt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .task.done .tt { text-decoration: line-through; color: var(--muted); }
-        .task .tdel { border: none; background: transparent; color: var(--muted); cursor: pointer; width: 22px; height: 22px; border-radius: 6px; font-size: 15px; line-height: 1; }
-        .task .tdel:hover { color: var(--danger); background: var(--hover); }
-        .task-new { display: block; width: calc(100% - 8px); margin: 4px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 7px; background: var(--input-bg); font-size: 13px; color: var(--text); }
-        .task-new:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
-        .tasks-empty { color: var(--muted); padding: 6px 8px; font-size: 12.5px; }
-        .list { flex: 1; overflow-y: auto; padding: 6px 8px; }
-        .group { margin: 4px 0 10px; }
-        .group-title { padding: 7px 10px 4px; color: var(--muted); font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
-        .group-title.project { display: flex; justify-content: space-between; align-items: center; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--text); }
-        .group-title.project button { border: 0; background: transparent; color: inherit; cursor: pointer; font: inherit; text-align: left; }
-        .group-title.project button:hover { color: var(--primary); }
+        .task.done .tt { text-decoration: line-through; color: var(--side-muted); }
+        .task .tdel { border: none; background: transparent; color: var(--side-muted); cursor: pointer; width: 22px; height: 22px; border-radius: 6px; font-size: 15px; line-height: 1; }
+        .task .tdel:hover { color: var(--danger); background: var(--side-hover); }
+        .task-new {
+            display: block; width: calc(100% - 12px); margin: 2px 6px 6px; padding: 6px 8px;
+            border: 1px solid var(--side-border); border-radius: 8px;
+            background: transparent; font-size: 12.5px; color: var(--side-text);
+            font-family: inherit;
+        }
+        .task-new::placeholder { color: var(--side-muted); }
+        .task-new:focus { outline: none; border-color: var(--side-accent); box-shadow: 0 0 0 3px var(--side-ring); background: var(--side); }
+        .tasks-empty { color: var(--side-muted); padding: 6px 8px; font-size: 12px; }
+        .list {
+            flex: 1; overflow-y: auto; padding: 4px 8px 10px;
+            scrollbar-width: thin; scrollbar-color: var(--side-border-strong) transparent;
+        }
+        .list::-webkit-scrollbar { width: 8px; }
+        .list::-webkit-scrollbar-track { background: transparent; }
+        .list::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; border: 2px solid transparent; background-clip: padding-box; }
+        .list:hover::-webkit-scrollbar-thumb { background: var(--side-border-strong); background-clip: padding-box; }
+        .group { margin: 4px 0 12px; }
+        .group .group { margin: 2px 0 8px; }
+        .group-title {
+            padding: 8px 10px 4px; color: var(--side-muted);
+            font-size: 11px; font-weight: 650; text-transform: uppercase; letter-spacing: .07em;
+        }
+        .group-title.project {
+            display: flex; justify-content: space-between; align-items: center;
+            text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 550;
+            padding: 4px 6px 4px 10px;
+        }
+        .group-title.project button {
+            border: 0; background: transparent; color: inherit; cursor: pointer;
+            font: inherit; text-align: left; display: inline-flex; align-items: center; gap: 6px;
+            padding: 3px 0; border-radius: 6px; min-width: 0;
+        }
+        .group-title.project button::before {
+            content: ''; width: 6px; height: 6px; flex: none;
+            border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor;
+            transform: rotate(45deg); transition: transform .15s; opacity: .65;
+        }
+        .project-group.collapsed .group-title.project button::before { transform: rotate(-45deg); }
+        .group-title.project button:hover { color: var(--side-text); }
+        .project-chats[hidden] { display: none; }
         .item {
             display: flex; align-items: center; gap: 6px;
-            padding: 9px 10px; border-radius: 9px; cursor: pointer;
-            font-size: 14px; color: var(--text);
+            padding: 8px 10px; border-radius: 10px; cursor: pointer;
+            font-size: 13.5px; color: var(--side-text); line-height: 1.35;
+            transition: background .12s ease;
         }
-        .item:hover { background: var(--hover); }
-        .item.active { background: var(--hover); font-weight: 600; }
+        .item:hover { background: var(--side-hover); }
+        .item.active { background: var(--side-active); font-weight: 600; }
         .item .t { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .item-actions { display: none; align-items: center; gap: 1px; }
+        .item-actions { display: none; align-items: center; gap: 1px; flex: none; }
         .item:hover .item-actions, .item.active .item-actions { display: flex; }
-        .item-actions button { border: 0; background: transparent; cursor: pointer; color: var(--muted); width: 23px; height: 24px; border-radius: 5px; font-size: 13px; line-height: 1; }
-        .item-actions button:hover { color: var(--text); background: var(--hover); }
+        .item-actions button {
+            border: 0; background: transparent; cursor: pointer; color: var(--side-muted);
+            width: 23px; height: 23px; padding: 0; border-radius: 6px;
+            display: grid; place-items: center; line-height: 1;
+            transition: background .12s, color .12s;
+        }
+        .item-actions button svg { width: 13.5px; height: 13.5px; }
+        .item-actions button:hover { color: var(--side-text); background: var(--side-active); }
         .item-actions .delete:hover { color: var(--danger); }
-        .empty-list { color: var(--muted); font-size: 13px; padding: 12px 10px; }
+        .empty-list { color: var(--side-muted); font-size: 12.5px; padding: 4px 10px 8px; }
         .side-foot {
-            padding: 10px 14px; border-top: 1px solid var(--border);
-            display: flex; gap: 8px; align-items: center; justify-content: space-between;
-            font-size: 13px;
+            padding: 10px 10px 12px; border-top: 1px solid var(--side-border);
+            display: flex; flex-direction: column; gap: 2px;
         }
         .side-foot a, .side-foot button {
-            color: var(--muted); text-decoration: none; background: none; border: none; cursor: pointer; padding: 6px 8px; border-radius: 8px;
+            display: flex; align-items: center; gap: 9px; width: 100%;
+            padding: 7px 10px; border: 0; border-radius: 9px;
+            background: none; color: var(--side-muted); text-decoration: none;
+            cursor: pointer; font-size: 13px; text-align: left;
+            transition: background .12s, color .12s;
         }
-        .side-foot a:hover, .side-foot button:hover { background: var(--hover); color: var(--text); }
-        .side-foot form { margin: 0; }
+        .side-foot a svg, .side-foot button svg { width: 15px; height: 15px; flex: none; opacity: .85; }
+        .side-foot a:hover, .side-foot button:hover { background: var(--side-hover); color: var(--side-text); }
+        .side-foot form { margin: 4px 0 0; padding-top: 4px; border-top: 1px solid var(--side-border); }
+        .side-foot form button:hover { color: var(--danger); }
 
         /* ---------- Main ---------- */
         .main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -157,11 +284,15 @@
             height: 54px; flex: none; display: flex; align-items: center; gap: 12px;
             padding: 0 18px; border-bottom: 1px solid var(--border);
         }
-        .menu-btn {
+        .menu-btn, .reopen-btn {
             display: none; width: 34px; height: 34px; border-radius: 8px; border: none;
-            background: transparent; cursor: pointer; font-size: 20px;
+            background: transparent; color: var(--muted); cursor: pointer; font-size: 20px;
         }
-        .menu-btn:hover { background: var(--hover); }
+        .menu-btn:hover, .reopen-btn:hover { background: var(--hover); color: var(--text); }
+        .reopen-btn svg { width: 18px; height: 18px; }
+        @media (min-width: 801px) {
+            .app.side-collapsed .reopen-btn { display: grid; place-items: center; }
+        }
         .top .title { flex: 1; font-weight: 600; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .chip {
             font-size: 12px; color: var(--muted); border: 1px solid var(--border);
@@ -184,7 +315,7 @@
             padding: 11px 16px; border-radius: 18px 18px 6px 18px;
             max-width: 78%; white-space: pre-wrap; word-wrap: break-word;
             font-size: 15px; line-height: 1.6;
-            box-shadow: 0 6px 16px rgba(79, 70, 229, .22);
+            box-shadow: 0 6px 16px rgba(185, 98, 70, .22);
         }
         .msg.user .edit-message { align-self: flex-end; margin: 0 2px 4px; border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px; }
         .msg.user .edit-message:hover { color: var(--primary); text-decoration: underline; }
@@ -215,7 +346,7 @@
         .code pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
         .copy {
             position: absolute; top: 8px; right: 8px; font-size: 12px;
-            background: rgba(255, 255, 255, .12); color: #cbd5e1; border: none;
+            background: rgba(255, 255, 255, .1); color: var(--code-text); border: none;
             border-radius: 6px; padding: 3px 9px; cursor: pointer;
         }
         .copy:hover { background: rgba(255, 255, 255, .22); }
@@ -263,15 +394,15 @@
         .box-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
         .box-tools { display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap; }
         .box-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
-        select {
+        .box select {
             border: 1px solid var(--border); background: var(--input-bg); border-radius: 999px;
             height: 32px; padding: 0 11px; font-size: 12.5px; color: var(--muted); cursor: pointer;
             transition: border-color .15s, color .15s, background .15s;
         }
-        select:hover:not(:disabled) { border-color: var(--primary); color: var(--text); }
-        select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
+        .box select:hover:not(:disabled) { border-color: var(--primary); color: var(--text); }
+        .box select:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px var(--ring); }
         select#model { max-width: 220px; text-overflow: ellipsis; }
-        select:disabled { opacity: .5; cursor: not-allowed; }
+        .box select:disabled { opacity: .5; cursor: not-allowed; }
         .icon-btn {
             width: 36px; height: 36px; display: grid; place-items: center; flex: none;
             border: 1px solid var(--border); border-radius: 50%;
@@ -289,12 +420,12 @@
         .send {
             height: 36px; padding: 0 16px; display: inline-flex; align-items: center; justify-content: center; gap: 7px;
             border: none; border-radius: 999px;
-            background: var(--accent-gradient); color: #fff; font-weight: 600; font-size: 13.5px; cursor: pointer;
-            box-shadow: 0 4px 14px rgba(79, 70, 229, .28);
+            background: var(--accent-gradient); color: #fffaf6; font-weight: 600; font-size: 13.5px; cursor: pointer;
+            box-shadow: 0 4px 14px rgba(185, 98, 70, .28);
             transition: transform .15s, box-shadow .15s, filter .15s;
         }
         .send svg { width: 15px; height: 15px; }
-        .send:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(79, 70, 229, .36); }
+        .send:hover:not(:disabled) { filter: brightness(1.08); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(185, 98, 70, .36); }
         .send:active:not(:disabled) { transform: translateY(0); }
         .send:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); }
         .send:disabled { opacity: .55; cursor: progress; transform: none; box-shadow: none; }
@@ -309,7 +440,7 @@
         .ctx label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
         .ctx input { accent-color: var(--primary); }
         .ctxpanel {
-            border: 1px solid var(--border); border-radius: 10px; background: var(--side);
+            border: 1px solid var(--border); border-radius: 10px; background: var(--ai-bg);
             padding: 10px 14px; margin-bottom: 10px; font-size: 13px; max-height: 220px; overflow: auto;
         }
         .ctxpanel[hidden] { display: none; }
@@ -320,7 +451,7 @@
         .ctxpanel a { color: var(--primary); }
 
 
-        .file-tools { margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--side); }
+        .file-tools { margin-bottom: 10px; border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--ai-bg); }
         .file-tools summary { cursor: pointer; font-size: 13px; font-weight: 600; }
         .file-row { display: flex; gap: 8px; margin-top: 9px; }
         .file-row input { flex: 1; min-width: 0; border: 1px solid var(--border); border-radius: 7px; padding: 7px 9px; background: var(--input-bg); color: var(--text); }
@@ -333,11 +464,14 @@
         @media (max-width: 800px) {
             .side {
                 position: fixed; z-index: 20; inset: 0 auto 0 0; transform: translateX(-100%);
-                transition: transform .2s; width: 288px;
+                transition: transform .22s cubic-bezier(.4, 0, .2, 1); width: var(--side-w);
+                box-shadow: 0 0 40px rgba(0, 0, 0, .18);
             }
             .side.open { transform: none; }
+            .collapse-btn { display: none; }
             .scrim.show { display: block; position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45); }
             .menu-btn { display: block; }
+            .reopen-btn { display: none; }
             .chip { display: none; }
             textarea { font-size: 16px; }
             .hint { display: none; }
@@ -357,35 +491,67 @@
 
     <aside class="side" id="side">
         <div class="side-head">
-            <div class="brand">
-                <span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 18v-5M12 18V9M18 18V5"/></svg></span>
-                <span>Personal Capability OS</span>
+            <div class="brand-row">
+                <div class="brand">
+                    <span class="logo-mark"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M6 18v-5M12 18V9M18 18V5"/></svg></span>
+                    <span class="brand-text">
+                        <span class="brand-name">Personal Capability OS</span>
+                        <span class="brand-sub">Ruang kerja AI</span>
+                    </span>
+                </div>
+                <button type="button" class="collapse-btn" id="side-collapse" title="Ciutkan sidebar" aria-label="Ciutkan sidebar">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path d="m14 10-2 2 2 2"/></svg>
+                </button>
             </div>
-            <select class="project-picker" id="project-picker" aria-label="Proyek untuk percakapan baru">
-                <option value="">Chat umum (tanpa proyek)</option>
-            </select>
-            <div class="project-actions">
-                <button type="button" id="project-edit" disabled>Edit proyek</button>
-                <button type="button" id="project-delete" disabled>Hapus proyek</button>
+            <button type="button" class="new-btn" id="new-chat">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                <span>Percakapan baru</span>
+            </button>
+            <div class="project-box">
+                <label class="side-label" for="project-picker">Proyek</label>
+                <select class="project-picker" id="project-picker" aria-label="Proyek untuk percakapan baru">
+                    <option value="">Chat umum (tanpa proyek)</option>
+                </select>
+                <div class="project-actions">
+                    <button type="button" id="project-edit" disabled>Edit proyek</button>
+                    <button type="button" id="project-delete" disabled>Hapus proyek</button>
+                </div>
+                <button type="button" class="project-new" id="project-new">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+                    Buat proyek
+                </button>
             </div>
-            <button type="button" class="project-new" id="project-new">+ Buat proyek</button>
             <details class="tasks" id="tasks" hidden>
                 <summary id="tasks-summary">Tugas proyek</summary>
                 <div class="tasks-list" id="tasks-list"></div>
                 <input type="text" class="task-new" id="task-new" maxlength="255" placeholder="Tugas baru, lalu Enter" autocomplete="off">
                 <a href="/tasks" class="tasks-link">Mulai timer &amp; kelola di halaman Tugas &rarr;</a>
             </details>
-            <button type="button" class="new-btn" id="new-chat">+ Percakapan baru</button>
         </div>
         <div class="list" id="list"></div>
         <div class="side-foot">
-            <a href="/tasks">Tugas</a>
-            <a href="/memory">Memori</a>
-            <a href="/ai-dashboard">Dashboard AI</a>
-            <a href="/ai-settings">Pengaturan AI</a>
+            <a href="/tasks">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/></svg>
+                Tugas
+            </a>
+            <a href="/memory">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                Memori
+            </a>
+            <a href="/ai-dashboard">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>
+                Dashboard AI
+            </a>
+            <a href="/ai-settings">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="8" cy="18" r="2.2"/></svg>
+                Pengaturan AI
+            </a>
             <form method="POST" action="{{ route('logout') }}">
                 @csrf
-                <button type="submit">Keluar</button>
+                <button type="submit">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                    Keluar
+                </button>
             </form>
         </div>
     </aside>
@@ -394,6 +560,9 @@
     <main class="main">
         <header class="top">
             <button type="button" class="menu-btn" id="menu" aria-label="Buka daftar percakapan">&#9776;</button>
+            <button type="button" class="reopen-btn" id="side-reopen" aria-label="Tampilkan sidebar" title="Tampilkan sidebar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/><path d="m13 10 2 2-2 2"/></svg>
+            </button>
             <div class="title" id="title">Percakapan baru</div>
             <div class="chip" id="chip"></div>
         </header>
@@ -485,7 +654,7 @@
 <script>
 (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var state = { convs: [], projects: [], projectId: null, tasks: [], tasksFor: null, current: null, messages: [], sending: false, editMessageId: null, fileHash: null, fileOriginal: null, filePath: null };
+    var state = { convs: [], projects: [], projectId: null, tasks: [], tasksFor: null, current: null, messages: [], sending: false, editMessageId: null, fileHash: null, fileOriginal: null, filePath: null, collapsedProjects: {} };
 
     /* ---------- API ---------- */
     function api(method, url, body) {
@@ -591,27 +760,37 @@
 
     function renderList() {
         var el = $('list');
+        var ic = {
+            rename: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+            share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>',
+            unshare: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/><path d="m2 2 20 20"/></svg>',
+            del: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>'
+        };
         function item(c) {
-            return '<div class="item' + (c.id === state.current ? ' active' : '') + '" data-id="' + c.id + '">' +
-                '<span class="t">' + esc(c.title || 'Percakapan baru') + '</span>' +
+            var title = c.title || 'Percakapan baru';
+            return '<div class="item' + (c.id === state.current ? ' active' : '') + '" data-id="' + c.id + '" title="' + esc(title) + '">' +
+                '<span class="t">' + esc(title) + '</span>' +
                 '<span class="item-actions">' +
-                    '<button type="button" data-rename="' + c.id + '" title="Ubah nama" aria-label="Ubah nama">✎</button>' +
-                    '<button type="button" data-share="' + c.id + '" title="Salin tautan berbagi" aria-label="Bagikan">↗</button>' +
-                    (c.is_shared ? '<button type="button" data-unshare="' + c.id + '" title="Cabut tautan berbagi" aria-label="Cabut tautan">⊘</button>' : '') +
-                    '<button type="button" class="delete" data-del="' + c.id + '" title="Hapus chat" aria-label="Hapus chat">×</button>' +
+                    '<button type="button" data-rename="' + c.id + '" title="Ubah nama" aria-label="Ubah nama">' + ic.rename + '</button>' +
+                    '<button type="button" data-share="' + c.id + '" title="Salin tautan berbagi" aria-label="Bagikan">' + ic.share + '</button>' +
+                    (c.is_shared ? '<button type="button" data-unshare="' + c.id + '" title="Cabut tautan berbagi" aria-label="Cabut tautan">' + ic.unshare + '</button>' : '') +
+                    '<button type="button" class="delete" data-del="' + c.id + '" title="Hapus chat" aria-label="Hapus chat">' + ic.del + '</button>' +
                 '</span></div>';
         }
         var html = '<div class="group"><div class="group-title">Proyek</div>';
         state.projects.forEach(function (project) {
             var chats = state.convs.filter(function (c) { return String(c.project_id) === String(project.id); });
-            html += '<section class="group"><div class="group-title project"><button type="button" data-project="' + project.id + '">▾ ' + esc(project.title) + '</button></div>';
-            html += chats.length ? chats.map(item).join('') : '<div class="empty-list">Belum ada chat</div>';
-            html += '</section>';
+            var collapsed = !!state.collapsedProjects[String(project.id)];
+            html += '<section class="group project-group' + (collapsed ? ' collapsed' : '') + '">';
+            html += '<div class="group-title project"><button type="button" data-project-toggle="' + project.id + '" aria-expanded="' + (!collapsed) + '" title="' + (collapsed ? 'Tampilkan' : 'Sembunyikan') + ' percakapan proyek">' + esc(project.title) + '</button></div>';
+            html += '<div class="project-chats"' + (collapsed ? ' hidden' : '') + '>';
+            html += chats.length ? chats.map(item).join('') : '<div class="empty-list">Belum ada percakapan</div>';
+            html += '</div></section>';
         });
         if (!state.projects.length) html += '<div class="empty-list">Belum ada proyek.</div>';
-        html += '</div><div class="group"><div class="group-title">Chat</div>';
+        html += '</div><div class="group"><div class="group-title">Percakapan</div>';
         var generalChats = state.convs.filter(function (c) { return !c.project_id; });
-        html += generalChats.length ? generalChats.map(item).join('') : '<div class="empty-list">Belum ada chat umum.</div>';
+        html += generalChats.length ? generalChats.map(item).join('') : '<div class="empty-list">Belum ada percakapan umum.</div>';
         html += '</div>';
         el.innerHTML = html;
     }
@@ -1304,11 +1483,16 @@
         if (unshare) { e.stopPropagation(); unshareConv(parseInt(unshare.getAttribute('data-unshare'), 10)); return; }
         var del = e.target.closest('[data-del]');
         if (del) { e.stopPropagation(); removeConv(parseInt(del.getAttribute('data-del'), 10)); return; }
-        var project = e.target.closest('[data-project]');
-        if (project) {
-            state.projectId = project.getAttribute('data-project');
-            $('project-picker').value = state.projectId;
-            syncProjectActions(); newChat(); return;
+        var projectToggle = e.target.closest('[data-project-toggle]');
+        if (projectToggle) {
+            var pid = String(projectToggle.getAttribute('data-project-toggle'));
+            if (state.collapsedProjects[pid]) { delete state.collapsedProjects[pid]; }
+            else { state.collapsedProjects[pid] = true; }
+            try {
+                localStorage.setItem('pcos_collapsed_projects', JSON.stringify(Object.keys(state.collapsedProjects)));
+            } catch (err) { /* abaikan */ }
+            renderList();
+            return;
         }
         var item = e.target.closest('.item');
         if (item) { openConv(parseInt(item.getAttribute('data-id'), 10)); }
@@ -1326,6 +1510,23 @@
     });
     $('menu').addEventListener('click', function () { $('side').classList.add('open'); $('scrim').classList.add('show'); });
     $('scrim').addEventListener('click', closeSide);
+
+    /* ---------- Ciutkan / buka sidebar (desktop) ---------- */
+    function setSidebarCollapsed(collapsed) {
+        document.querySelector('.app').classList.toggle('side-collapsed', collapsed);
+        try { localStorage.setItem('pcos_side_collapsed', collapsed ? '1' : '0'); } catch (e) { /* abaikan */ }
+    }
+    $('side-collapse').addEventListener('click', function () { setSidebarCollapsed(true); });
+    $('side-reopen').addEventListener('click', function () { setSidebarCollapsed(false); });
+    try {
+        if (localStorage.getItem('pcos_side_collapsed') === '1') {
+            document.querySelector('.app').classList.add('side-collapsed');
+        }
+        var savedCollapsed = JSON.parse(localStorage.getItem('pcos_collapsed_projects') || '[]');
+        if (Array.isArray(savedCollapsed)) {
+            savedCollapsed.forEach(function (id) { state.collapsedProjects[String(id)] = true; });
+        }
+    } catch (e) { /* abaikan */ }
 
     /* ---------- Mulai ---------- */
     syncTask();

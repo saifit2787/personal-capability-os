@@ -60,6 +60,14 @@ Gambaran utuh proyek: [[dokumentasi_lengkap_personal_capability_os_v1_0]]
 - **Verifikasi:** `UpdateContextCardTest` (2 tes: Gemini dipilih pertama + JSON berpagar kode; fallback ke provider lain saat Gemini gagal) dan `OpenCodeCardQueueTest` (2 tes); `php artisan test` 60 passed (512 assertions); urutan kandidat nyata `gemini/gemini-3.5-flash-lite` lalu Groq; `config:clear` dan restart `pcos_worker` sudah dilakukan; evaluasi ulang manual proyek 6 (q=195, a=196) → status `updated` dalam 3 dtk via Gemini. Chat biasa tetap default Groq (`AI_DEFAULT_PROVIDER` tidak diubah).
 - **Setelan:** setelah menarik perubahan, jalankan `docker compose exec app php artisan config:clear` lalu `docker compose restart worker`.
 
+### Update 28 Desember: redesign UI `/chat` ala Claude Desktop
+- **File:** `src/resources/views/chat/index.blade.php` (hanya view; tanpa perubahan backend/route).
+- **Tema & layout:** palet warna hangat (krem/terakota) untuk light & dark mode; warna sidebar dan area chat disatukan lewat variabel CSS (`--side-*`, `--primary`, `--ai-bg`, dll.); bubble pesan user, tombol kirim, blok kode, dan panel konteks menyesuaikan tema.
+- **Sidebar:** brand + subjudul "Ruang kerja AI", tombol **Percakapan baru** di atas, kotak **Proyek** (picker, Edit/Hapus, Buat proyek), daftar tugas dengan ikon chevron, aksi percakapan berupa ikon SVG (ubah nama, bagikan, cabut tautan, hapus), footer menu berikon, serta grup proyek yang bisa dibuka/tutup (`data-project-toggle`) dengan status tersimpan di `localStorage` (`pcos_collapsed_projects`).
+- **Kolaps sidebar desktop:** tombol ciutkan (`#side-collapse`) dan tampilkan lagi (`#side-reopen`) memakai kelas `.app.side-collapsed`; status tersimpan di `localStorage` (`pcos_side_collapsed`). Di layar ≤800px sidebar tetap drawer overlay/mobile.
+- **Label:** "Chat" → "Percakapan"; empty state "Belum ada percakapan".
+- **Verifikasi:** `php artisan view:cache` sukses (lalu `view:clear`); `php artisan test` 60 passed (512 assertions); `git diff --check` bersih.
+
 Sebelum melanjutkan pengerjaan, baca aturan global di [[AGENTS]] dan cek progres terakhir pada bagian [[#HANDOFF — Personal Capability OS (MVP)]].
 
 ## 1. Tujuan Proyek
