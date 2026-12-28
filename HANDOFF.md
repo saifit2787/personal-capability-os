@@ -35,7 +35,7 @@ Gambaran utuh proyek: [[dokumentasi_lengkap_personal_capability_os_v1_0]]
 - **UpdateContextCard:** evaluasi otomatis lewat AI Gateway dengan default Gemini `gemini-3.5-flash-lite` (fallback provider lain) di antrean, bisa dibatalkan, dengan status di `/chat`.
 - **Setelan:** `REDIS_QUEUE_RETRY_AFTER=960` di `src/.env`; jalankan `php artisan migrate`, lalu restart `pcos_app` dan `pcos_worker`.
 - **Test:** `HistorySelectorTest` lulus; `ExampleTest` disesuaikan dengan pengalihan `/` ke `/login`.
-- **Belum diverifikasi:** alur di browser (Kartu → Create → Kirim → evaluasi Ollama).
+- **Belum diverifikasi:** alur di browser (Kartu → Create → Kirim → evaluasi Gemini).
 
 ### Update 28 Desember: pengaturan AI tahap 1–2
 - **Database:** kolom `ai_providers.driver` & `timeout`; tabel `ai_provider_keys` (key terenkripsi, priority, is_active, cooldown, status tes).
@@ -50,6 +50,14 @@ Gambaran utuh proyek: [[dokumentasi_lengkap_personal_capability_os_v1_0]]
 - **Default AI chat:** dropdown `/chat` saat dibuka selalu **Otomatis** (tidak memakai localStorage); OpenCode CLI ditampilkan sebagai opsi utama paling atas. Di backend, mode Otomatis (`model_id` kosong & `opencode_cli` tidak diset) mencoba `OpenCodeCliService` dulu lalu fallback ke `ChatService`/`ModelRouter` jika gagal; memilih OpenCode CLI manual = tanpa fallback. `AI_DEFAULT_PROVIDER` untuk AI Gateway tidak diubah.
 - **Model & isolasi API key:** default gratis `opencode/deepseek-v4.1-flash-free` diatur di `config/opencode_cli.php` (`env('OPENCODE_CLI_MODEL') ?: ...`), jadi `OPENCODE_CLI_MODEL` di `.env` boleh kosong (hanya override); ini nama model, bukan API key. Verifikasi: seluruh API key provider di `.env` kosong; `ai_provider_keys` berisi 8 baris terenkripsi (8/8 terdekripsi dengan `APP_KEY`), config runtime kosong (kecuali `mistral_local` default lokal `ollama`). Temuan: model default OpenCode CLI sempat jatuh ke Anthropic (kredit habis) → Otomatis fallback ke Groq; setelah model dikunci, uji Otomatis → `provider_name=opencode_cli`, `model_key=opencode/deepseek-v4.1-flash-free` (~2,2 dtk). Auth provider OpenCode CLI diatur sendiri oleh server host dan tidak membaca `ai_provider_keys` Laravel.
 - **Batasan v1:** edit pesan belum didukung; `OPENCODE_CLI_DIRECTORY` default folder proyek ini (bisa diganti via `.env`), akses diizinkan untuk seluruh `D:\`.
+
+### Update 28 Desember: evaluator kartu konteks pindah ke Gemini
+- **UpdateContextCard:** evaluasi kartu tidak lagi memanggil Ollama langsung; kini lewat `ModelRouter::dispatch(AIRequest)` dengan `taskType=summary`, `preferred_provider` dari `chat.card_provider` (default `gemini`), dan model default provider di database (`gemini-3.5-flash-lite`). Fallback otomatis ke provider lain bila Gemini gagal. Balasan JSON dibersihkan dulu dari pagar kode Markdown (`extractJson`).
+- **Config (`config/chat.php`):** `card_provider` (`CHAT_CARD_PROVIDER`, default `gemini`) dan `card_model` (`CHAT_CARD_MODEL`, kosong = pakai model provider di DB); `card_ollama_url` dihapus.
+- **ModelRouter:** parameter opsional `$preferredProvider` di `resolve()` + metadata `preferred_provider` di `dispatch()`; provider pilihan diberi bonus prioritas terbesar (tetap boleh fallback; `mistral_local` tetap fallback terakhir).
+- **UI `/chat`:** status evaluasi menjadi `⏳ AI masih memproses kartu` (tidak menyebut Ollama lagi).
+- **Verifikasi:** `UpdateContextCardTest` baru (2 tes: Gemini dipilih pertama + JSON berpagar kode; fallback ke provider lain saat Gemini gagal); `php artisan test` 58 passed (509 assertions); urutan kandidat nyata `gemini/gemini-3.5-flash-lite` lalu Groq; `config:clear` dan restart `pcos_worker` sudah dilakukan. Chat biasa tetap default Groq (`AI_DEFAULT_PROVIDER` tidak diubah).
+- **Setelan:** setelah menarik perubahan, jalankan `docker compose exec app php artisan config:clear` lalu `docker compose restart worker`.
 
 Sebelum melanjutkan pengerjaan, baca aturan global di [[AGENTS]] dan cek progres terakhir pada bagian [[#HANDOFF — Personal Capability OS (MVP)]].
 

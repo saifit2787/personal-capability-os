@@ -2,6 +2,8 @@
 
 namespace App\Modules\Projects\Jobs;
 
+use App\Modules\AIGateway\DTO\AIRequest;
+use App\Modules\AIGateway\Services\ModelRouter;
 use App\Modules\Chat\Models\Message;
 use App\Modules\Projects\Models\Project;
 use Illuminate\Bus\Queueable;
@@ -11,11 +13,10 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Http;
 use RuntimeException;
 use Throwable;
 
-/** Memperbarui kartu konteks dengan model Ollama lokal setelah satu jawaban chat. */
+/** Memperbarui kartu konteks lewat AI Gateway (default Gemini) setelah satu jawaban chat. */
 class UpdateContextCard implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
@@ -55,30 +56,28 @@ class UpdateContextCard implements ShouldQueue
         }
 
         $instruction = 'Perbarui kartu konteks proyek berdasarkan tanya jawab terbaru. '
-            . 'Balas HANYA JSON berisi kunci done, doing, next, decisions; tiap nilai berupa teks, satu butir per baris diawali "- ". '
-            . 'Pindahkan butir ke done HANYA jika pengguna menyatakan sudah selesai atau berhasil. '
-            . 'Jawaban AI yang baru menulis kode atau memberi saran belum berarti selesai. '
-            . 'Jika tidak ada perubahan, salin nilai lama.';
+            .'Balas HANYA JSON berisi kunci done, doing, next, decisions; tiap nilai berupa teks, satu butir per baris diawali "- ". '
+            .'Pindahkan butir ke done HANYA jika pengguna menyatakan sudah selesai atau berhasil. '
+            .'Jawaban AI yang baru menulis kode atau memberi saran belum berarti selesai. '
+            .'Jika tidak ada perubahan, salin nilai lama.';
 
-        $content = Http::timeout(840)
-            ->post(rtrim((string) config('chat.card_ollama_url'), '/') . '/api/chat', [
-                'model' => config('chat.card_model'),
-                'stream' => false,
-                'format' => 'json',
-                'options' => ['temperature' => 0],
-                'messages' => [
-                    ['role' => 'system', 'content' => $instruction],
-                    ['role' => 'user', 'content' => "KARTU LAMA:\n" . json_encode($before, JSON_UNESCAPED_UNICODE)
-                        . "\n\nPENGGUNA:\n" . mb_substr($question->content, 0, 2000)
-                        . "\n\nJAWABAN AI:\n" . mb_substr($answer->content, 0, 4000)],
-                ],
-            ])
-            ->throw()
-            ->json('message.content');
+        $response = app(ModelRouter::class)->dispatch(new AIRequest(
+            messages: [
+                ['role' => 'system', 'content' => $instruction],
+                ['role' => 'user', 'content' => "KARTU LAMA:\n".json_encode($before, JSON_UNESCAPED_UNICODE)
+                    ."\n\nPENGGUNA:\n".mb_substr($question->content, 0, 2000)
+                    ."\n\nJAWABAN AI:\n".mb_substr($answer->content, 0, 4000)],
+            ],
+            taskType: 'summary',
+            priority: 'normal',
+            model: filled(config('chat.card_model')) ? (string) config('chat.card_model') : null,
+            temperature: 0.0,
+            metadata: ['preferred_provider' => (string) config('chat.card_provider', 'gemini')],
+        ));
 
-        $proposal = json_decode((string) $content, true);
+        $proposal = json_decode($this->extractJson($response->content), true);
         if (! is_array($proposal)) {
-            throw new RuntimeException('Ollama tidak mengembalikan JSON yang valid.');
+            throw new RuntimeException("Evaluator kartu ({$response->provider}) tidak mengembalikan JSON yang valid.");
         }
 
         $after = $before; // goal tidak pernah diubah otomatis
@@ -120,5 +119,22 @@ class UpdateContextCard implements ShouldQueue
             $project->save();
             self::setStatus($this->projectId, 'updated');
         });
+    }
+
+    /** Ambil objek JSON dari balasan model, termasuk bila dibungkus pagar kode Markdown. */
+    private function extractJson(string $content): string
+    {
+        $content = trim($content);
+        if (preg_match('/^```(?:json)?\s*(.*?)\s*```$/is', $content, $matches) === 1) {
+            $content = trim($matches[1]);
+        }
+
+        $start = strpos($content, '{');
+        $end = strrpos($content, '}');
+        if ($start !== false && $end !== false && $end > $start) {
+            return substr($content, $start, $end - $start + 1);
+        }
+
+        return $content;
     }
 }

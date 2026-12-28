@@ -1243,7 +1243,7 @@
         if (!projectId) { $('card-status').textContent = 'Kartu: tidak aktif, chat ini di luar proyek.'; return; }
         var started = Date.now();
         var texts = {
-            queued: '⏳ Menunggu giliran evaluasi', running: '⏳ Ollama masih memproses kartu',
+            queued: '⏳ Menunggu giliran evaluasi', running: '⏳ AI masih memproses kartu',
             updated: '✅ Selesai: kartu diperbarui. Klik Kartu untuk melihat.', unchanged: '✅ Selesai: kartu tidak berubah.',
             skipped: '✅ Selesai: evaluasi dilewati.', failed: '❌ Evaluasi kartu gagal. Cek log worker.'
         };

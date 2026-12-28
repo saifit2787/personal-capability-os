@@ -31,7 +31,7 @@ class ModelRouter
     /**
      * Tentukan daftar kandidat provider/model terurut sesuai taskType, priority, dan mode anggaran.
      */
-    public function resolve(string $taskType = 'general', string $priority = 'normal', int $estimatedTokens = 0): array
+    public function resolve(string $taskType = 'general', string $priority = 'normal', int $estimatedTokens = 0, ?string $preferredProvider = null): array
     {
         // Mode mock: lewati DB & API eksternal (untuk dev tanpa API key)
         if (config('ai.default') === 'mock') {
@@ -77,19 +77,21 @@ class ModelRouter
                 'ai_models.is_free',
             ])
             ->get()
-            ->sortBy(function ($row) use ($preferredTiers, $mode) {
+            ->sortBy(function ($row) use ($preferredTiers, $mode, $preferredProvider) {
                 $tierRank = array_search($row->capability_tier, $preferredTiers, true);
                 $tierScore = $tierRank === false ? 99 : $tierRank;
 
                 // Pada mode warning/restricted/critical, utamakan model gratis
                 $costPenalty = ($mode !== BudgetAllocator::MODE_NORMAL && ! $row->is_free) ? 50 : 0;
 
+                // Provider pilihan eksplisit (mis. evaluator kartu → Gemini) dicoba paling dulu.
+                $preferredBonus = ($preferredProvider !== null && $row->provider_name === $preferredProvider) ? -20000 : 0;
                 // Provider default (AI_DEFAULT_PROVIDER) selalu dicoba lebih dulu
                 $defaultBonus = $row->provider_name === config('ai.default') ? -10000 : 0;
                 // Model lokal CPU menjadi fallback terakhir supaya chat tidak tertahan lama.
                 $localPenalty = $row->provider_name === 'mistral_local' ? 100000 : 0;
 
-                return $defaultBonus + $localPenalty + ($tierScore * 100) + ($costPenalty * 10) + $row->provider_priority;
+                return $preferredBonus + $defaultBonus + $localPenalty + ($tierScore * 100) + ($costPenalty * 10) + $row->provider_priority;
             })
             ->values()
             ->all();
@@ -107,6 +109,7 @@ class ModelRouter
         // Fallback ke config/ai.php jika tabel ai_providers/ai_models belum diisi seeder.
         // Provider default (AI_DEFAULT_PROVIDER) dicoba pertama, lalu sisanya sesuai AI_FALLBACK_ORDER.
         $fallbackOrder = array_values(array_unique(array_merge(
+            array_filter([$preferredProvider]),
             [config('ai.default')],
             config('ai.fallback_order', ['openrouter', 'gemini', 'opencode']),
         )));
@@ -259,9 +262,11 @@ class ModelRouter
 
         // Model dipilih manual (mis. dari UI chat): tanpa fallback, supaya jawaban benar-benar dari model itu.
         $pinnedId = $request->metadata['pin_model_id'] ?? null;
+        // Provider pilihan (mis. evaluator kartu → Gemini) diutamakan, tetap boleh fallback.
+        $preferredProvider = $request->metadata['preferred_provider'] ?? null;
         $candidates = $pinnedId
             ? $this->resolvePinned((int) $pinnedId, $request->priority)
-            : $this->resolve($request->taskType, $request->priority, $estimatedTokens);
+            : $this->resolve($request->taskType, $request->priority, $estimatedTokens, $preferredProvider);
 
         if (empty($candidates)) {
             throw new InvalidArgumentException('Tidak ada kandidat provider AI yang tersedia.');
