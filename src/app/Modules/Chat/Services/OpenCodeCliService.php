@@ -5,6 +5,7 @@ namespace App\Modules\Chat\Services;
 use App\Modules\AIGateway\Services\TokenEstimator;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Models\Message;
+use App\Modules\Projects\Jobs\UpdateContextCard;
 use Illuminate\Http\Client\PendingRequest;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Http;
@@ -66,6 +67,8 @@ class OpenCodeCliService
             $conversation->title = Str::limit(trim(preg_replace('/\s+/', ' ', $content)), 60);
         }
         $conversation->touch();
+
+        UpdateContextCard::queueFor($conversation->project_id, $userMessage->id, $assistantMessage->id);
 
         return [$userMessage, $assistantMessage];
     }

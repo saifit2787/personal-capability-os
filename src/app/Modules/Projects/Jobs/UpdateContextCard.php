@@ -37,6 +37,21 @@ class UpdateContextCard implements ShouldQueue
         Cache::put("card_eval:{$projectId}", $status, 3600);
     }
 
+    /** Antrekan evaluasi kartu untuk percakapan proyek; kegagalan antrean tidak boleh menggagalkan chat. */
+    public static function queueFor(?int $projectId, int $questionId, int $answerId): void
+    {
+        if (! $projectId) {
+            return;
+        }
+
+        rescue(function () use ($projectId, $questionId, $answerId) {
+            if (Project::query()->find($projectId)?->context_card) {
+                self::setStatus($projectId, 'queued');
+            }
+            self::dispatch($projectId, $questionId, $answerId);
+        });
+    }
+
     public function failed(?Throwable $e): void
     {
         self::setStatus($this->projectId, 'failed');
