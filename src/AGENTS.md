@@ -82,7 +82,8 @@ POST /api/ai/generate  ->  AIResourceController
 - Kontainer memanggil `http://host.docker.internal:4096` dengan Basic Auth user `opencode`. Konfigurasi Laravel: `config/opencode_cli.php`, variabel `.env`: `OPENCODE_CLI_URL`, `OPENCODE_CLI_USERNAME`, `OPENCODE_CLI_PASSWORD`, `OPENCODE_CLI_DIRECTORY`, `OPENCODE_CLI_ALLOWED_ROOTS`, `OPENCODE_CLI_AGENT`, `OPENCODE_CLI_MODEL`, `OPENCODE_CLI_TIMEOUT`.
 - `conversations.opencode_session_id` memetakan chat ke sesi opencode. Sesi dibuat dengan `location.directory` = `OPENCODE_CLI_DIRECTORY` (default `D:\projects\personal-capability-os`, harus di dalam `OPENCODE_CLI_ALLOWED_ROOTS`, default seluruh `D:\`) dan `permissions` allow-all (auto-approve).
 - Alur: `POST /api/session` → `POST /api/session/{id}/prompt` → `POST /api/experimental/session/{id}/wait` (non-streaming) → `GET /api/session/{id}/message`; teks jawaban + token resmi disimpan ke `messages` dengan `provider_name=opencode_cli`. Hapus percakapan ikut menghapus sesi opencode.
-- Batasan v1: edit pesan di percakapan OpenCode CLI ditolak 422; memori/kartu konteks aplikasi tidak disuntik (opencode memakai `AGENTS.md`/konfigurasi foldernya sendiri); jika `OPENCODE_CLI_MODEL` kosong, model default opencode yang dipakai.
+- Model default: `opencode/deepseek-v4.1-flash-free` (gratis) di `config/opencode_cli.php` via `env('OPENCODE_CLI_MODEL') ?: ...`; env hanya untuk override opsional. Ini hanya nama model, bukan API key: API key provider Laravel tetap terenkripsi di `ai_provider_keys` (bukan `.env`); auth provider OpenCode CLI diatur sendiri oleh server host dan tidak membaca database Laravel. Jangan biarkan jatuh ke model default OpenCode CLI yang bisa berbayar (mis. Anthropic kredit habis → gagal → fallback Groq).
+- Batasan v1: edit pesan di percakapan OpenCode CLI ditolak 422; memori/kartu konteks aplikasi tidak disuntik (opencode memakai `AGENTS.md`/konfigurasi foldernya sendiri).
 
 ## Tugas & timer
 

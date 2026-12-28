@@ -26,8 +26,9 @@ return [
     // Agen opencode: build (bisa tools) atau plan (baca saja).
     'agent' => env('OPENCODE_CLI_AGENT', 'build'),
 
-    // Opsional: "provider/model", kosong = pakai model default opencode.
-    'model' => env('OPENCODE_CLI_MODEL', ''),
+    // Opsional: "provider/model". Kosong = default gratis opencode/deepseek-v4.1-flash-free
+    // (jangan biarkan jatuh ke model default opencode yang bisa berbayar/gagal).
+    'model' => env('OPENCODE_CLI_MODEL') ?: 'opencode/deepseek-v4.1-flash-free',
 
     // Batas waktu satu permintaan (detik), samakan dengan batas Nginx/FPM.
     'timeout' => (int) env('OPENCODE_CLI_TIMEOUT', 1200),
