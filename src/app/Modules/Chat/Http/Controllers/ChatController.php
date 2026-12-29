@@ -3,8 +3,8 @@
 namespace App\Modules\Chat\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\AIGateway\Services\ChatTools;
 use App\Modules\AIGateway\Services\ModelRouter;
-use App\Modules\AIGateway\Services\ProjectFileTools;
 use App\Modules\AIGateway\Services\TokenEstimator;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Services\ChatService;
@@ -241,7 +241,7 @@ class ChatController extends Controller
 
             $tools = empty($validated['use_tools'])
                 ? []
-                : app(ProjectFileTools::class)->definitions();
+                : app(ChatTools::class)->definitions();
 
             $messages = $chat->buildContext($conversation, $fileContext, $tools);
 

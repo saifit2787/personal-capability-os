@@ -36,6 +36,14 @@ Gambaran utuh proyek: [[dokumentasi_lengkap_personal_capability_os_v1_0]]
 - **Status:** test lulus; impor key dan pengosongan API key di `.env` sudah dilakukan.
 - **Cadangan:** `APP_KEY` wajib disimpan; tanpanya key di database tidak terbaca.
 
+### Update 29 Desember: tool browser desktop (klik tombol & isi form)
+- **Bridge host:** `browser-bridge/server.js` (Node + `playwright-core` 1.55.0, kompatibel Node host v18) di `http://127.0.0.1:4097`, Bearer token dari `C:\Users\Gradial\.config\opencode\pcos-browser.password` (di luar repo), memakai Chrome terpasang (visible default). Endpoint: `GET /health` (publik), `POST /open`, `/snapshot`, `/click`, `/fill`, `/close`. Snapshot berisi elemen ber-ref (`e1`, `e2`, ...) + teks halaman, dibatasi 4000 karakter.
+- **Autostart:** Scheduled Task `PCOS Browser Bridge` (LogonTrigger + TimeTrigger tiap 1 menit, `MultipleInstances=IgnoreNew`) → action PowerShell pembungkus cek port `4097` lalu jalankan `pcos-browser.ps1` (log `logs\pcos-browser.log`). Uji: task Running, 1 listener, container bisa akses via `host.docker.internal:4097`.
+- **Laravel:** `config/browser_tools.php` (`BROWSER_TOOLS_ENABLED`, `BROWSER_TOOLS_URL`, `BROWSER_TOOLS_TOKEN`, `BROWSER_TOOLS_TIMEOUT`, `BROWSER_TOOLS_MAX_SNAPSHOT_CHARS`), `BrowserTools` (tool `browser_open`, `browser_snapshot`, `browser_click`, `browser_fill`), registry `ChatTools` (gabungan `ProjectFileTools` + `BrowserTools`) dipakai `ModelRouter`, `ChatService`, dan `ChatController`. Tool browser hanya dikirim saat checkbox tools aktif dan `browser_tools.enabled`; `browser_open` hanya menerima URL http/https. `.env.example` ditambah `BROWSER_TOOLS_*` dan `CHAT_*`.
+- **Verifikasi:** uji nyata dari container ke bridge: buka halaman uji lokal → `browser_fill` "Budi" → `browser_click` → teks halaman "Halo Budi"; `BrowserToolsTest` 5 passed; seluruh suite **74 passed (562 assertions)**; Pint bersih; `config:clear` + restart `pcos_worker` dilakukan; Chrome uji dan server tes sudah dibersihkan.
+- **Belum diuji:** tool browser lewat chat AI nyata (baru unit/integrasi fake HTTP + uji bridge langsung). Mode Otomatis `/chat` memakai OpenCode CLI yang tidak menerima tool PCOS; pilih model provider tool-capable dan centang tools.
+- **Lanjutan:** membahas wrapper MCP agar tool browser desktop juga bisa dipakai OpenCode CLI (tercatat di kolom `next` kartu proyek Menu Chat).
+
 ### Update 29 Desember: hemat token konteks chat tahap 2
 - **Instruksi ringkas tunggal:** default `system_prompt` tidak lagi memuat "ringkas dan langsung ke inti"; `brief_answers` menjadi satu-satunya penambah instruksi ringkas.
 - **Batas token kartu:** `config/chat.php` menambah `max_card_tokens` (default 800) dan `token_safety_margin` (default 0.1 / 10%). `ChatService::buildContext($conversation, $fileContext, $tools)` membatasi kartu dengan prioritas `doing` → `next` → `goal` → `done` → `decisions`, memotong field dengan penanda `…[dipotong]` bila melebihi jatah.

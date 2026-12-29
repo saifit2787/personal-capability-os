@@ -1,0 +1,13 @@
+{
+  "name": "pcos-browser-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Bridge HTTP lokal untuk mengendalikan browser desktop dari tool PCOS.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "playwright-core": "1.55.0"
+  }
+}

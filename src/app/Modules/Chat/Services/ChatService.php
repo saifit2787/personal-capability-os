@@ -3,8 +3,8 @@
 namespace App\Modules\Chat\Services;
 
 use App\Modules\AIGateway\DTO\AIRequest;
+use App\Modules\AIGateway\Services\ChatTools;
 use App\Modules\AIGateway\Services\ModelRouter;
-use App\Modules\AIGateway\Services\ProjectFileTools;
 use App\Modules\AIGateway\Services\TokenEstimator;
 use App\Modules\Chat\Models\Conversation;
 use App\Modules\Chat\Models\Message;
@@ -51,7 +51,7 @@ class ChatService
         ]);
 
         try {
-            $tools = $useTools ? app(ProjectFileTools::class)->definitions() : [];
+            $tools = $useTools ? app(ChatTools::class)->definitions() : [];
 
             $response = $this->router->dispatch(new AIRequest(
                 messages: $context ?? $this->buildContext($conversation, $fileContext, $tools),
@@ -118,7 +118,7 @@ class ChatService
         }
 
         $isFirstUserMessage = $conversation->messages()->where('role', 'user')->orderBy('id')->value('id') == $userMessage->id;
-        $tools = $useTools ? app(ProjectFileTools::class)->definitions() : [];
+        $tools = $useTools ? app(ChatTools::class)->definitions() : [];
 
         // Rakit konteks seolah-olah sudah diedit, lalu batalkan perubahannya.
         // Panggilan AI sengaja di luar transaksi agar log kegagalan tetap tersimpan.

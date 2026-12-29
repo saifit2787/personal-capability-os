@@ -334,7 +334,7 @@ class ModelRouter
                         foreach ($response->toolCalls as $call) {
                             $function = $call['function'] ?? [];
                             $arguments = json_decode($function['arguments'] ?? '{}', true);
-                            $result = app(ProjectFileTools::class)->execute((string) ($function['name'] ?? ''), is_array($arguments) ? $arguments : []);
+                            $result = app(ChatTools::class)->execute((string) ($function['name'] ?? ''), is_array($arguments) ? $arguments : []);
                             $messages[] = ['role' => 'tool', 'tool_call_id' => $call['id'] ?? '', 'content' => json_encode($result, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)];
                         }
                     }

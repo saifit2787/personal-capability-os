@@ -87,6 +87,15 @@ POST /api/ai/generate  ->  AIResourceController
 - Model default: `opencode/deepseek-v4.1-flash-free` (gratis) di `config/opencode_cli.php` via `env('OPENCODE_CLI_MODEL') ?: ...`; env hanya untuk override opsional. Ini hanya nama model, bukan API key: API key provider Laravel tetap terenkripsi di `ai_provider_keys` (bukan `.env`); auth provider OpenCode CLI diatur sendiri oleh server host dan tidak membaca database Laravel. Jangan biarkan jatuh ke model default OpenCode CLI yang bisa berbayar (mis. Anthropic kredit habis → gagal → fallback Groq).
 - Batasan v1: edit pesan di percakapan OpenCode CLI ditolak 422; memori/kartu konteks aplikasi tidak disuntik (opencode memakai `AGENTS.md`/konfigurasi foldernya sendiri). Tool-calling PCOS (file/browser) hanya berjalan lewat jalur `ChatService`/`ModelRouter`, tidak tersedia di OpenCode CLI; wrapper MCP untuk OpenCode CLI dicatat sebagai tugas lanjutan.
 
+### Tool browser desktop
+
+- Bridge host Windows di `browser-bridge/` (Node + `playwright-core` 1.55.0, Chrome terpasang) listen `127.0.0.1:4097` dengan Bearer token (`BROWSER_TOOLS_TOKEN`; file `C:\Users\Gradial\.config\opencode\pcos-browser.password`, di luar repo). Endpoint: `GET /health`, `POST /open|/snapshot|/click|/fill|/close`.
+- Autostart: Scheduled Task `PCOS Browser Bridge` (LogonTrigger + TimeTrigger tiap 1 menit, `MultipleInstances=IgnoreNew`) → wrapper cek port `4097` lalu jalankan `pcos-browser.ps1` (log `logs\pcos-browser.log`).
+- Laravel: `config/browser_tools.php` (`BROWSER_TOOLS_ENABLED`, `BROWSER_TOOLS_URL` default `http://host.docker.internal:4097`, `BROWSER_TOOLS_TOKEN`, `BROWSER_TOOLS_TIMEOUT`, `BROWSER_TOOLS_MAX_SNAPSHOT_CHARS`). `BrowserTools` mendefinisikan `browser_open`, `browser_snapshot`, `browser_click`, `browser_fill`; `ChatTools` menggabungkan `ProjectFileTools` + `BrowserTools` dan dipakai `ModelRouter`, `ChatService`, `ChatController`.
+- Tool browser hanya dikirim ke model saat checkbox tools aktif dan `browser_tools.enabled=true`; snapshot/teks dibatasi `max_snapshot_chars` (default 4000) di bridge dan Laravel; `browser_open` hanya menerima http/https.
+- Hanya berjalan lewat jalur `ChatService`/`ModelRouter` (model provider tool-capable); OpenCode CLI (mode Otomatis) tidak menerima tool PCOS — wrapper MCP dicatat sebagai tugas lanjutan.
+- Setelah menarik perubahan: `docker compose exec app php artisan config:clear` lalu `docker compose restart worker`.
+
 ## Tugas & timer
 
 - Halaman `/tasks`; API `GET /api/tasks`, `GET|POST /api/projects/{id}/tasks`, `PATCH|DELETE /api/tasks/{id}`, dan aksi `POST /api/tasks/{id}/{approve|start|pause|defer|cancel|complete|reopen}`.
