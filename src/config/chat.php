@@ -16,6 +16,12 @@ return [
     // Jatah token untuk blok memori pengguna di system prompt (bagian dari max_context_tokens).
     'max_memory_tokens' => (int) env('CHAT_MAX_MEMORY_TOKENS', 800),
 
+    // Jatah token untuk kartu konteks proyek (bagian dari max_context_tokens).
+    'max_card_tokens' => (int) env('CHAT_MAX_CARD_TOKENS', 800),
+
+    // Margin keamanan estimasi token (0.1 = sisakan 10% ruang dari anggaran).
+    'token_safety_margin' => (float) env('CHAT_TOKEN_SAFETY_MARGIN', 0.1),
+
     // Riwayat yang dikirim (HistorySelector).
     'recent_pairs' => (int) env('CHAT_RECENT_PAIRS', 1),
     'relevant_pairs' => (int) env('CHAT_RELEVANT_PAIRS', 3),
@@ -29,7 +35,7 @@ return [
     'system_prompt' => env(
         'CHAT_SYSTEM_PROMPT',
         'Kamu adalah asisten pribadi di Personal Capability OS. '
-        .'Jawab dalam Bahasa Indonesia kecuali diminta lain, ringkas dan langsung ke inti. '
+        .'Jawab dalam Bahasa Indonesia kecuali diminta lain. '
         .'Selesaikan jawaban secara utuh dan jangan berhenti di tengah kalimat. '
         .'Saat mengerjakan sesuatu, jelaskan singkat alasan di balik langkah pentingnya '
         .'agar pengguna benar-benar paham, bukan hanya menerima hasil. '

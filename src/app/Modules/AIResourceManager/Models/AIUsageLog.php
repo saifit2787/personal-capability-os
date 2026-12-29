@@ -24,6 +24,7 @@ class AIUsageLog extends Model
         'is_fallback',
         'status',
         'error_message',
+        'conversation_id',
     ];
 
     protected $casts = [

@@ -239,20 +239,30 @@ class ChatController extends Controller
                 $conversation->messages()->create(['role' => 'user', 'content' => $validated['content']]);
             }
 
-            $messages = $chat->buildContext($conversation, $fileContext);
+            $tools = empty($validated['use_tools'])
+                ? []
+                : app(ProjectFileTools::class)->definitions();
 
-            // Riwayat utuh dibanding riwayat yang benar-benar dikirim.
+            $messages = $chat->buildContext($conversation, $fileContext, $tools);
+
+            // Riwayat utuh dibanding riwayat yang benar-benar dikirim, plus rincian token.
             $estimator = app(TokenEstimator::class);
             $tokens = fn ($items) => collect($items)->sum(fn ($m) => $estimator->estimateText((string) data_get($m, 'content')) + 4);
-            $saved = max(0, $tokens($conversation->messages()->get(['content']))
-                - $tokens(collect($messages)->where('role', '!=', 'system')));
+            $systemTokens = $tokens(collect($messages)->where('role', 'system'));
+            $historyTokens = $tokens(collect($messages)->where('role', '!=', 'system'));
+            $toolTokens = empty($tools) ? 0 : $estimator->estimateText(json_encode($tools, JSON_UNESCAPED_UNICODE) ?: '');
+            $saved = max(0, $tokens($conversation->messages()->get(['content'])) - $historyTokens);
 
             return response()->json(['data' => [
                 'messages' => $messages,
                 'saved_tokens' => $saved,
-                'tools' => empty($validated['use_tools'])
-                    ? []
-                    : app(ProjectFileTools::class)->definitions(),
+                'tools' => $tools,
+                'tokens' => [
+                    'system' => $systemTokens,
+                    'history' => $historyTokens,
+                    'tools' => $toolTokens,
+                    'total' => $systemTokens + $historyTokens + $toolTokens + 2,
+                ],
             ]]);
         } catch (InvalidArgumentException|RuntimeException $e) {
             return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);

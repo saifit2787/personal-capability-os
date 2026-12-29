@@ -310,6 +310,8 @@ class ModelRouter
 
                     $messages = $routedRequest->messages;
                     $response = null;
+                    $priorTurns = []; // respons putaran tool sebelumnya, ikut dihitung tokennya
+                    $extraEstimated = 0;
                     for ($turn = 0; $turn < 6; $turn++) {
                         $turnRequest = new AIRequest(
                             messages: $messages,
@@ -325,6 +327,9 @@ class ModelRouter
                         if ($response->toolCalls === [] || $routedRequest->tools === []) {
                             break;
                         }
+                        $priorTurns[] = $response;
+                        $extraEstimated += $this->tokenEstimator->estimateMessages($messages)
+                            + $this->tokenEstimator->estimateText((string) json_encode($response->toolCalls));
                         $messages[] = $response->raw['choices'][0]['message'] ?? ['role' => 'assistant', 'content' => $response->content];
                         foreach ($response->toolCalls as $call) {
                             $function = $call['function'] ?? [];
@@ -338,6 +343,7 @@ class ModelRouter
                         throw new InvalidArgumentException('Model melampaui batas siklus tool call.');
                     }
 
+                    $response = $this->sumToolTurns($priorTurns, $response);
                     $response = $this->continueIncompleteResponse($adapter, $routedRequest, $messages, $response);
 
                     $this->usageTracker->recordSuccess(
@@ -346,6 +352,7 @@ class ModelRouter
                         providerId: $candidate['provider_id'],
                         modelId: $candidate['model_id'],
                         isFallback: $isFallback,
+                        extraEstimatedTokens: $extraEstimated,
                     );
 
                     return $response;
@@ -365,8 +372,19 @@ class ModelRouter
 
                     $lastException = $e;
 
-                    if ($keyRecord !== null && $e instanceof ProviderHttpException && $e->status === 429) {
-                        $this->coolDownKey($keyRecord, $e->retryAfterSeconds);
+                    // 429 = limit; 401/403 = key ditolak. Keduanya pindah ke key berikutnya.
+                    if ($keyRecord !== null && $e instanceof ProviderHttpException && in_array($e->status, [401, 403, 429], true)) {
+                        if ($e->status === 429) {
+                            $this->coolDownKey($keyRecord, $e->retryAfterSeconds);
+                        } else {
+                            // Istirahat 1 jam, tidak dimatikan permanen.
+                            $keyRecord->forceFill([
+                                'cooldown_until' => now()->addHour(),
+                                'last_test_status' => 'invalid_key',
+                                'last_test_at' => now(),
+                                'last_error' => "API key ditolak saat chat (HTTP {$e->status}).",
+                            ])->save();
+                        }
 
                         $nextAttempt = $this->resolveApiKeyWithRecord($candidate['provider_id'] ?? null, $providerName);
 
@@ -395,6 +413,31 @@ class ModelRouter
         $key->forceFill([
             'cooldown_until' => now()->addSeconds($seconds),
         ])->save();
+    }
+
+    /** Jumlahkan pemakaian semua putaran tool ke respons terakhir. */
+    protected function sumToolTurns(array $priorTurns, AIResponse $last): AIResponse
+    {
+        if ($priorTurns === []) {
+            return $last;
+        }
+
+        $all = collect([...$priorTurns, $last]);
+        // Angka resmi hanya dipakai jika SEMUA putaran mengembalikannya.
+        $isActual = $all->every(fn (AIResponse $r) => $r->sourceType === 'actual' && $r->actualTokens !== null);
+
+        return new AIResponse(
+            provider: $last->provider,
+            model: $last->model,
+            content: $last->content,
+            actualTokens: $isActual ? (int) $all->sum(fn (AIResponse $r) => $r->actualTokens) : null,
+            estimatedTokens: (int) $all->sum(fn (AIResponse $r) => $r->estimatedTokens),
+            sourceType: $isActual ? 'actual' : 'estimated',
+            promptTokens: (int) $all->sum(fn (AIResponse $r) => $r->promptTokens),
+            completionTokens: (int) $all->sum(fn (AIResponse $r) => $r->completionTokens),
+            latencyMs: (int) $all->sum(fn (AIResponse $r) => $r->latencyMs),
+            raw: $last->raw,
+        );
     }
 
     /** Minta provider menyelesaikan jawaban yang berhenti di batas token atau tengah kalimat. */

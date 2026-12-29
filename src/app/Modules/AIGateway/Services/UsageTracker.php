@@ -23,11 +23,12 @@ class UsageTracker
         AIResponse $response,
         ?int $providerId = null,
         ?int $modelId = null,
-        bool $isFallback = false
+        bool $isFallback = false,
+        int $extraEstimatedTokens = 0
     ): AIUsageLog {
         $estimatedPrompt = $this->estimator->estimateMessages($request->messages);
         $estimatedCompletion = $this->estimator->estimateText($response->content);
-        $estimatedTotal = $estimatedPrompt + $estimatedCompletion;
+        $estimatedTotal = $estimatedPrompt + $estimatedCompletion + $extraEstimatedTokens;
 
         $hasActual = $response->actualTokens !== null && $response->sourceType === 'actual';
 
@@ -47,6 +48,7 @@ class UsageTracker
             'is_fallback' => $isFallback,
             'status' => 'success',
             'error_message' => null,
+            'conversation_id' => $request->metadata['conversation_id'] ?? null,
         ]);
     }
 
@@ -81,6 +83,7 @@ class UsageTracker
             'is_fallback' => $isFallback,
             'status' => 'failed',
             'error_message' => $this->redact($errorMessage),
+            'conversation_id' => $request->metadata['conversation_id'] ?? null,
         ]);
     }
 
@@ -93,7 +96,7 @@ class UsageTracker
         $patterns = [
             '/([?&]key=)[^&\s"\']+/i' => '$1***',
             '/(Bearer\s+)[A-Za-z0-9._\-]+/i' => '$1***',
-            '/\b(?:sk-[A-Za-z0-9_\-]{8,}|oc_sk_[A-Za-z0-9_\-]+|AIza[A-Za-z0-9_\-]{10,})/' => '***',
+            '/\b(?:sk-[A-Za-z0-9_\-]{8,}|oc_sk_[A-Za-z0-9_\-]+|AIza[A-Za-z0-9_\-]{10,}|gsk_[A-Za-z0-9_\-]{8,})/' => '***',
         ];
 
         $clean = preg_replace(array_keys($patterns), array_values($patterns), $message) ?? $message;

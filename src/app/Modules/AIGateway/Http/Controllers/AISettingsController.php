@@ -154,6 +154,7 @@ class AISettingsController extends Controller
             unset($data['api_key']);
         } else {
             $data['api_key'] = trim($data['api_key']);
+            $data['cooldown_until'] = null; // key baru tidak mewarisi cooldown key lama
         }
 
         $key->update($data);

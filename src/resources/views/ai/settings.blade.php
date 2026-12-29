@@ -220,7 +220,7 @@
         API key disimpan terenkripsi menggunakan <b>APP_KEY</b> dan tidak pernah dikirim balik ke browser — hanya ditampilkan sebagai
         <span class="mask">••••abcd</span>. Jika provider belum punya baris key di database, router masih memakai API key dari
         <code>.env</code> sebagai fallback sementara. Tombol <b>Tes</b> mengirim request minimal (maks. 1 token) ke provider dan
-        menyimpan status di baris key. Rotasi otomatis saat 429 akan ditambahkan pada tahap berikutnya.
+        menyimpan status di baris key. Saat 429, 401, atau 403, router pindah ke key berikutnya dan mengistirahatkan key tersebut.
     </div>
 
     <div class="error" id="error" hidden></div>
@@ -256,6 +256,20 @@
         invalid_response: 'Respons tidak valid',
         config_error: 'Konfigurasi error',
         http_error: 'Error HTTP'
+    };
+
+    // Langkah perbaikan per status tes (lihat ConnectionTester).
+    var TEST_FIXES = {
+        invalid_key: 'Buat key baru di dashboard provider, tempel lewat Ubah, lalu cek izin atau saldo akun.',
+        not_found: 'Cocokkan Base URL (umumnya diakhiri /v1) dan model key dengan dokumentasi provider.',
+        rate_limited: 'Tunggu sampai limit pulih, tambah key lain, atau cek kuota akun.',
+        bad_request: 'Cek driver (openai_compatible atau gemini) dan model key.',
+        server_error: 'Gangguan di sisi provider. Coba lagi beberapa menit lagi.',
+        timeout: 'Cek koneksi internet atau naikkan Timeout provider.',
+        connection_error: 'Cek Base URL dan internet. Untuk Ollama, pastikan container pcos_ollama berjalan.',
+        invalid_response: 'Pastikan Base URL mengarah ke endpoint API, bukan halaman web.',
+        config_error: 'Lengkapi Base URL, driver, dan model aktif. Jika key tidak terbaca, cek APP_KEY.',
+        http_error: 'Baca pesan asli di atas dan log aplikasi.'
     };
 
     var state = {
@@ -483,6 +497,9 @@
                     (meta.length ? '<div class="test-meta">' + esc(meta.join(' · ')) + '</div>' : '') + '</div>';
             } else if (meta.length) {
                 test += '<div class="small muted">' + esc(meta.join(' · ')) + '</div>';
+            }
+            if (TEST_FIXES[k.last_test_status]) {
+                test += '<div class="small"><b>Perbaikan:</b> ' + esc(TEST_FIXES[k.last_test_status]) + '</div>';
             }
         } else if (k.last_error) {
             test = '<div class="test-result fail">' + esc(k.last_error) + '</div>';

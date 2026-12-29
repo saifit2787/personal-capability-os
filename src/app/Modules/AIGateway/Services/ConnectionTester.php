@@ -246,7 +246,7 @@ class ConnectionTester
             'last_test_status' => $status,
             'last_test_at' => now(),
             'last_error' => $ok ? null : $message,
-        ])->save();
+        ] + ($ok ? ['cooldown_until' => null] : []))->save();
 
         return [
             'result' => $ok ? 'ok' : 'failed',

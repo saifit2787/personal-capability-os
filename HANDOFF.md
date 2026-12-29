@@ -3,7 +3,7 @@ project: Personal Capability OS
 type: handoff
 status: active
 milestone: Milestone 3
-updated: 2026-12-28
+updated: 2026-12-29
 stack:
   - Laravel 13
   - PHP 8.4
@@ -27,6 +27,30 @@ related:
 
 ## 📝 Catatan Transisi
 Gambaran utuh proyek: [[dokumentasi_lengkap_personal_capability_os_v1_0]]
+
+### Update 29 Desember: Pengaturan AI
+- **Menu `/ai-settings`:** CRUD provider, model, dan API key (terenkripsi dengan `APP_KEY`); tombol Tes menampilkan penyebab dan langkah perbaikan.
+- **Router:** membaca provider, model, dan key dari database; `.env` hanya cadangan bila provider belum punya baris key.
+- **Rotasi:** 429 mengikuti cooldown/Retry-After; 401/403 mengistirahatkan key 1 jam.
+- **Impor key:** `php artisan ai:import-env-keys` (coba `--dry-run` dulu).
+- **Status:** test lulus; impor key dan pengosongan API key di `.env` sudah dilakukan.
+- **Cadangan:** `APP_KEY` wajib disimpan; tanpanya key di database tidak terbaca.
+
+### Update 29 Desember: hemat token konteks chat tahap 2
+- **Instruksi ringkas tunggal:** default `system_prompt` tidak lagi memuat "ringkas dan langsung ke inti"; `brief_answers` menjadi satu-satunya penambah instruksi ringkas.
+- **Batas token kartu:** `config/chat.php` menambah `max_card_tokens` (default 800) dan `token_safety_margin` (default 0.1 / 10%). `ChatService::buildContext($conversation, $fileContext, $tools)` membatasi kartu dengan prioritas `doing` → `next` → `goal` → `done` → `decisions`, memotong field dengan penanda `…[dipotong]` bila melebihi jatah.
+- **Tools dalam anggaran:** definisi tools dihitung di server dan mengurangi anggaran 6000 token (setelah margin). `ChatController::preview` memakai perhitungan yang sama dan mengembalikan `tokens` (`system`, `history`, `tools`, `total`); UI preview menampilkan rincian tersebut.
+- **Evaluator kartu hemat:** `UpdateContextCard` memotong jawaban AI yang dikirim ke evaluator maks. 2000 karakter (sebelumnya 4000).
+- **Test & verifikasi:** `ChatContextBudgetTest` 3 passed; seluruh suite **69 passed (547 assertions)**; Pint bersih; `config:clear`, `view:cache`/`view:clear`, dan restart `pcos_worker` dilakukan. Preview nyata proyek 7 dengan tools: total 796 token (system 489, riwayat 10, tools 295), instruksi "Jawab singkat" muncul 1x, kartu konteks ada, 4 tool terkirim. Data/user uji sudah dihapus.
+- **Belum diuji:** klik UI preview di browser (endpoint preview diuji via HTTP); akurasi estimasi token vs token aktual provider di UI.
+- **Lanjutan:** tool pengendali browser desktop (klik tombol, isi form) akan ditambahkan lewat bridge host Windows + tool-calling PCOS; catatan MCP untuk OpenCode CLI dicatat di kolom `next` kartu proyek Menu Chat untuk dibahas terpisah.
+
+### Update 29 Desember: kartu konteks dibuat dari chat pertama
+- **UpdateContextCard:** proyek tanpa kartu tidak lagi dilewati; kartu pertama dibuat dari tanya jawab chat pertama lewat AI Gateway (default Gemini `gemini-3.5-flash-lite`, fallback provider lain). `goal` hanya diisi AI bila tujuan proyek kosong; tujuan yang sudah ada dipertahankan. Kartu yang sudah ada tetap diperbarui dengan aturan lama (`goal` tetap, `done`/`decisions` hanya bertambah). Kartu yang diedit manual selama evaluasi tidak ditimpa.
+- **Antrean & UI:** `queueFor()` menandai status `queued` untuk proyek tanpa kartu; label kartu kosong di `/chat` menjelaskan kartu akan dibuat AI dari chat pertama.
+- **Test:** `UpdateContextCardTest` 4 passed (tambah 2 test: kartu proyek baru dari chat pertama, goal proyek tidak ditimpa); `ToolTokenUsageTest` 1 passed (3 assertions) terkonfirmasi; seluruh suite 66 passed (535 assertions); Pint bersih; `pcos_worker` direstart.
+- **Verifikasi nyata:** proyek baru id 8 tanpa goal → chat pertama (OpenCode CLI, jawaban 21,9 dtk) → worker mengevaluasi kartu via Gemini `gemini-3.5-flash-lite` (899 token aktual, 3,2 dtk) → status `updated`, kartu terisi (goal, done, doing, next, decisions). Data uji sudah dihapus.
+- **Catatan:** tool browser desktop tidak terhubung saat verifikasi; alur diuji via endpoint HTTP yang sama dengan UI (`/api/projects`, `/api/conversations`, `/api/conversations/{id}/messages`, `/api/projects/{id}/context-card`). Verifikasi klik UI di browser tetap belum dilakukan.
 
 ### Update 26 Desember: chat hemat token
 - **Create:** pratinjau konteks sebelum dikirim, bisa diedit dan disalin (`POST /api/chat/preview`).

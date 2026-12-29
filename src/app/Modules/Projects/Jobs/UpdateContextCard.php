@@ -45,7 +45,7 @@ class UpdateContextCard implements ShouldQueue
         }
 
         rescue(function () use ($projectId, $questionId, $answerId) {
-            if (Project::query()->find($projectId)?->context_card) {
+            if (Project::query()->whereKey($projectId)->exists()) {
                 self::setStatus($projectId, 'queued');
             }
             self::dispatch($projectId, $questionId, $answerId);
@@ -60,28 +60,47 @@ class UpdateContextCard implements ShouldQueue
     public function handle(): void
     {
         self::setStatus($this->projectId, 'running');
-        $before = Project::query()->find($this->projectId)?->context_card;
+        $project = Project::query()->find($this->projectId);
         $question = Message::query()->find($this->questionId);
         $answer = Message::query()->find($this->answerId);
 
-        if (! $before || ! $question || ! $answer) {
+        if (! $project || ! $question || ! $answer) {
             self::setStatus($this->projectId, 'skipped');
 
             return;
         }
 
-        $instruction = 'Perbarui kartu konteks proyek berdasarkan tanya jawab terbaru. '
-            .'Balas HANYA JSON berisi kunci done, doing, next, decisions; tiap nilai berupa teks, satu butir per baris diawali "- ". '
-            .'Pindahkan butir ke done HANYA jika pengguna menyatakan sudah selesai atau berhasil. '
-            .'Jawaban AI yang baru menulis kode atau memberi saran belum berarti selesai. '
-            .'Jika tidak ada perubahan, salin nilai lama.';
+        $stored = is_array($project->context_card) ? $project->context_card : [];
+        $hasStoredCard = collect($stored)->contains(fn ($value) => filled($value));
+        $isNew = ! $hasStoredCard;
+        $before = array_merge([
+            'goal' => (string) ($project->goal ?? ''),
+            'done' => '',
+            'doing' => '',
+            'next' => '',
+            'decisions' => '',
+        ], $stored);
+
+        if ($isNew) {
+            $instruction = 'Buat kartu konteks proyek dari tanya jawab pertama. '
+                .'Balas HANYA JSON berisi kunci goal, done, doing, next, decisions; tiap nilai berupa teks, satu butir per baris diawali "- ". '
+                .'Isi goal hanya jika Tujuan proyek masih kosong; jika sudah ada, salin nilai lama. '
+                .'Isi done HANYA jika pengguna menyatakan sudah selesai atau berhasil. '
+                .'Jawaban AI yang baru menulis kode atau memberi saran belum berarti selesai.';
+        } else {
+            $instruction = 'Perbarui kartu konteks proyek berdasarkan tanya jawab terbaru. '
+                .'Balas HANYA JSON berisi kunci done, doing, next, decisions; tiap nilai berupa teks, satu butir per baris diawali "- ". '
+                .'Pindahkan butir ke done HANYA jika pengguna menyatakan sudah selesai atau berhasil. '
+                .'Jawaban AI yang baru menulis kode atau memberi saran belum berarti selesai. '
+                .'Jika tidak ada perubahan, salin nilai lama.';
+        }
 
         $response = app(ModelRouter::class)->dispatch(new AIRequest(
             messages: [
                 ['role' => 'system', 'content' => $instruction],
-                ['role' => 'user', 'content' => "KARTU LAMA:\n".json_encode($before, JSON_UNESCAPED_UNICODE)
+                ['role' => 'user', 'content' => "KARTU SAAT INI:\n".json_encode($before, JSON_UNESCAPED_UNICODE)
                     ."\n\nPENGGUNA:\n".mb_substr($question->content, 0, 2000)
-                    ."\n\nJAWABAN AI:\n".mb_substr($answer->content, 0, 4000)],
+                    ."\n\nJAWABAN AI:\n".mb_substr($answer->content, 0, 2000)],
             ],
             taskType: 'summary',
             priority: 'normal',
@@ -95,14 +114,20 @@ class UpdateContextCard implements ShouldQueue
             throw new RuntimeException("Evaluator kartu ({$response->provider}) tidak mengembalikan JSON yang valid.");
         }
 
-        $after = $before; // goal tidak pernah diubah otomatis
+        $after = $before;
+        // Goal hanya boleh diisi otomatis saat kartu pertama dan tujuan proyek masih kosong.
+        if ($isNew && blank($after['goal']) && array_key_exists('goal', $proposal)) {
+            $goal = $this->stringify($proposal['goal']);
+            if ($goal !== '') {
+                $after['goal'] = mb_substr($goal, 0, 2000);
+            }
+        }
+
         foreach (['done', 'doing', 'next', 'decisions'] as $key) {
             if (! array_key_exists($key, $proposal)) {
                 continue;
             }
-            $value = $proposal[$key];
-            $value = is_array($value) ? implode("\n", array_filter($value, 'is_string')) : (string) $value;
-            $value = trim($value);
+            $value = $this->stringify($proposal[$key]);
 
             // Yang sudah selesai dan keputusan hanya bertambah, tidak boleh hilang.
             if (in_array($key, ['done', 'decisions'], true)) {
@@ -113,27 +138,41 @@ class UpdateContextCard implements ShouldQueue
             $after[$key] = mb_substr($value, -2000);
         }
 
-        if ($after == $before) {
+        if (! $isNew && $after == $before) {
             self::setStatus($this->projectId, 'unchanged');
 
             return;
         }
 
-        DB::transaction(function () use ($before, $after) {
+        DB::transaction(function () use ($before, $after, $isNew) {
             $project = Project::query()->lockForUpdate()->find($this->projectId);
-
-            // Kartu diedit pengguna selama evaluasi: jangan ditimpa.
-            if (! $project || $project->context_card != $before) {
+            if (! $project) {
                 self::setStatus($this->projectId, 'skipped');
 
                 return;
             }
 
-            $project->context_card_previous = $before;
+            // Kartu diedit pengguna selama evaluasi: jangan ditimpa.
+            $current = $project->context_card;
+            $concurrentEdit = $isNew ? $current !== null : $current != $before;
+            if ($concurrentEdit) {
+                self::setStatus($this->projectId, 'skipped');
+
+                return;
+            }
+
+            $project->context_card_previous = $isNew ? null : $before;
             $project->context_card = $after;
             $project->save();
             self::setStatus($this->projectId, 'updated');
         });
+    }
+
+    private function stringify(mixed $value): string
+    {
+        $value = is_array($value) ? implode("\n", array_filter($value, 'is_string')) : (string) $value;
+
+        return trim($value);
     }
 
     /** Ambil objek JSON dari balasan model, termasuk bila dibungkus pagar kode Markdown. */

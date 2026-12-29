@@ -1062,10 +1062,13 @@
 
     // Rumus sama dengan TokenEstimator: ceil(panjang / 4) + 4 per pesan, + 2.
     function countPreview() {
-        var total = readPreview().reduce(function (sum, m) {
-            return sum + Math.ceil(Array.from(m.content).length / 4) + 4;
-        }, 2 + previewTools);
-        $('preview-info').textContent = 'Perkiraan ' + total + ' token. Riwayat dipadatkan: hemat ±' + previewSaved + ' token. Kosongkan kotak untuk membuang pesan itu.';
+        var system = 0, history = 0;
+        readPreview().forEach(function (m) {
+            var t = Math.ceil(Array.from(m.content).length / 4) + 4;
+            if (m.role === 'system') { system += t; } else { history += t; }
+        });
+        var total = 2 + previewTools + system + history;
+        $('preview-info').textContent = 'Perkiraan ' + total + ' token (system ' + system + ', riwayat ' + history + ', tools ' + previewTools + '). Riwayat dipadatkan: hemat ±' + previewSaved + ' token. Kosongkan kotak untuk membuang pesan itu.';
     }
 
     function copyText(text, button) {
@@ -1133,7 +1136,7 @@
         api('POST', '/api/chat/preview', body).then(function (r) {
             previewSaved = r.data.saved_tokens || 0;
             $('preview-text').innerHTML = renderPreview(r.data.messages);
-            previewTools = r.data.tools.length ? Math.ceil(JSON.stringify(r.data.tools).length / 4) : 0;
+            previewTools = r.data.tokens ? (r.data.tokens.tools || 0) : (r.data.tools.length ? Math.ceil(JSON.stringify(r.data.tools).length / 4) : 0);
             countPreview();
             $('preview').showModal();
         }).catch(function (e) { showError(e.message); });
@@ -1386,7 +1389,7 @@
         hideError();
         cardProject = state.projectId;
         api('GET', '/api/projects/' + cardProject + '/context-card').then(function (r) {
-            $('card-info').textContent = r.saved ? 'Kartu konteks tersimpan.' : 'Draf dari tujuan dan tugas proyek. Belum disimpan.';
+            $('card-info').textContent = r.saved ? 'Kartu konteks tersimpan.' : 'Belum ada kartu — AI akan membuatnya dari chat pertama. Draf di bawah diambil dari tujuan dan tugas proyek.';
             $('card-fields').innerHTML = Object.keys(cardFields).map(function (key) {
                 return '<label style="display:block;font-size:13px;font-weight:600">' + cardFields[key] +
                     '<textarea data-card="' + key + '" maxlength="2000" rows="3" style="display:block;width:100%;margin:4px 0 10px;padding:8px;border:1px solid var(--border);border-radius:8px;resize:vertical;font-size:13px;font-weight:400"></textarea></label>';

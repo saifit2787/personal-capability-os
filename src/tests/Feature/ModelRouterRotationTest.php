@@ -381,8 +381,43 @@ class ModelRouterRotationTest extends TestCase
     public static function non429StatusProvider(): array
     {
         return [
-            '401 unauthorized' => [401],
+            '400 bad request' => [400],
             '500 server error' => [500],
+        ];
+    }
+
+    #[DataProvider('rejectedKeyProvider')]
+    public function test_rejected_key_rests_one_hour_and_rotates_to_next_key(int $status): void
+    {
+        $now = Carbon::parse('2026-12-28 10:00:00');
+        Carbon::setTestNow($now);
+
+        $provider = $this->makeProvider('primary', 10);
+        $this->makeModel($provider, 'primary-model');
+        $keyOne = $this->makeKey($provider, 'sk-stage6-primary-1111', 1);
+        $keyTwo = $this->makeKey($provider, 'sk-stage6-primary-2222', 2);
+
+        $this->fakeHttp(function (Request $request) use ($status) {
+            if ($this->headerValue($request, 'Authorization') === 'Bearer sk-stage6-primary-1111') {
+                return Http::response(['error' => 'rejected'], $status);
+            }
+
+            return Http::response($this->chatSuccess('from-key-two', 'primary-model'), 200);
+        });
+
+        $response = $this->dispatchRequest();
+
+        $this->assertSame('from-key-two', $response->content);
+        $this->assertTrue($keyOne->fresh()->cooldown_until->equalTo($now->copy()->addHour()));
+        $this->assertSame('invalid_key', $keyOne->fresh()->last_test_status);
+        $this->assertNull($keyTwo->fresh()->cooldown_until);
+    }
+
+    public static function rejectedKeyProvider(): array
+    {
+        return [
+            '401 unauthorized' => [401],
+            '403 forbidden' => [403],
         ];
     }
 
