@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Modules\AIGateway\Services\ChatTools;
 use App\Modules\AIGateway\Services\ModelRouter;
 use App\Modules\AIGateway\Services\TokenEstimator;
+use App\Modules\Chat\Models\ChatAttachment;
 use App\Modules\Chat\Models\Conversation;
+use App\Modules\Chat\Services\AttachmentService;
 use App\Modules\Chat\Services\ChatService;
 use App\Modules\Chat\Services\ContextBuilder;
 use App\Modules\Chat\Services\OpenCodeCliService;
@@ -15,6 +17,7 @@ use App\Services\ProjectContextService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use InvalidArgumentException;
@@ -24,6 +27,8 @@ use Throwable;
 class ChatController extends Controller
 {
     private const TASK_TYPES = ['general', 'coding', 'summary', 'analysis', 'architecture', 'classification', 'tagging'];
+
+    public function __construct(protected AttachmentService $attachments) {}
 
     /**
      * GET /api/chat/models — model aktif yang provider-nya punya API key (bisa dipilih di UI chat).
@@ -137,7 +142,7 @@ class ChatController extends Controller
     {
         return response()->json([
             'data' => $conversation,
-            'messages' => $conversation->messages()->get(),
+            'messages' => $conversation->messages()->with('attachments')->get(),
         ]);
     }
 
@@ -160,6 +165,7 @@ class ChatController extends Controller
             app(OpenCodeCliService::class)->deleteSession($conversation);
         }
 
+        $this->attachments->deleteForConversation($conversation);
         $conversation->delete();
 
         return response()->json(['status' => 'deleted']);
@@ -203,17 +209,35 @@ class ChatController extends Controller
     public function preview(Request $request, ChatService $chat, ProjectContextService $files): JsonResponse
     {
         $validated = $request->validate([
-            'content' => ['required', 'string', 'max:20000'],
+            'content' => ['nullable', 'string', 'max:20000'],
             'conversation_id' => ['nullable', 'integer', 'exists:conversations,id'],
             'edit_message_id' => ['nullable', 'integer'],
             'project_id' => ['nullable', 'integer', 'exists:projects,id'],
             'include_personal' => ['nullable', 'boolean'],
             'file_path' => ['nullable', 'string', 'max:500'],
             'use_tools' => ['nullable', 'boolean'],
+            'attachment_ids' => ['nullable', 'array', 'max:'.(int) config('chat.attachments.max_files', 5)],
+            'attachment_ids.*' => ['integer'],
         ]);
+
+        $content = (string) ($validated['content'] ?? '');
+        $attachmentIds = $validated['attachment_ids'] ?? [];
+        if (trim($content) === '' && $attachmentIds === []) {
+            return response()->json(['status' => 'failed', 'message' => 'Tulis pesan atau lampirkan file terlebih dahulu.'], 422);
+        }
 
         DB::beginTransaction();
         try {
+            $conversation = ! empty($validated['conversation_id'])
+                ? Conversation::findOrFail($validated['conversation_id'])
+                : null;
+
+            $attachments = $this->attachments->resolve(
+                $attachmentIds,
+                $conversation,
+                ! empty($validated['edit_message_id']) ? (int) $validated['edit_message_id'] : null,
+            );
+
             $fileContext = null;
             if (! empty($validated['file_path'])) {
                 $fileContent = $files->getFileContent($validated['file_path']);
@@ -223,31 +247,48 @@ class ChatController extends Controller
                 $fileContext = ['path' => $validated['file_path'], 'content' => $fileContent, 'sha256' => hash('sha256', $fileContent)];
             }
 
-            $conversation = ! empty($validated['conversation_id'])
-                ? Conversation::findOrFail($validated['conversation_id'])
-                : Conversation::create([
+            if ($conversation === null) {
+                $conversation = Conversation::create([
                     'project_id' => $validated['project_id'] ?? null,
                     'include_personal' => (bool) ($validated['include_personal'] ?? false),
                 ])->fresh();
+            }
 
             if (! empty($validated['edit_message_id'])) {
                 $message = $conversation->messages()->whereKey($validated['edit_message_id'])->firstOrFail();
-                $message->content = $validated['content'];
+                $message->content = $content;
                 $message->save();
                 $conversation->messages()->where('id', '>', $message->id)->delete();
             } else {
-                $conversation->messages()->create(['role' => 'user', 'content' => $validated['content']]);
+                $conversation->messages()->create(['role' => 'user', 'content' => $content]);
             }
 
             $tools = empty($validated['use_tools'])
                 ? []
                 : app(ChatTools::class)->definitions();
 
-            $messages = $chat->buildContext($conversation, $fileContext, $tools);
+            $messages = $chat->buildContext($conversation, $fileContext, $tools, $attachments);
 
             // Riwayat utuh dibanding riwayat yang benar-benar dikirim, plus rincian token.
             $estimator = app(TokenEstimator::class);
-            $tokens = fn ($items) => collect($items)->sum(fn ($m) => $estimator->estimateText((string) data_get($m, 'content')) + 4);
+            $tokens = function ($items) use ($estimator) {
+                $total = 0;
+                foreach ($items as $m) {
+                    $itemContent = data_get($m, 'content');
+                    if (is_array($itemContent)) {
+                        foreach ($itemContent as $part) {
+                            $total += ($part['type'] ?? null) === 'image_url'
+                                ? 512
+                                : $estimator->estimateText((string) ($part['text'] ?? ''));
+                        }
+                    } else {
+                        $total += $estimator->estimateText((string) $itemContent);
+                    }
+                    $total += 4;
+                }
+
+                return $total;
+            };
             $systemTokens = $tokens(collect($messages)->where('role', 'system'));
             $historyTokens = $tokens(collect($messages)->where('role', '!=', 'system'));
             $toolTokens = empty($tools) ? 0 : $estimator->estimateText(json_encode($tools, JSON_UNESCAPED_UNICODE) ?: '');
@@ -277,22 +318,47 @@ class ChatController extends Controller
     public function send(Request $request, Conversation $conversation, ChatService $chat): JsonResponse
     {
         $validated = $request->validate([
-            'content' => ['required', 'string', 'max:20000'],
+            'content' => ['nullable', 'string', 'max:20000'],
             'task_type' => ['nullable', Rule::in(self::TASK_TYPES)],
             'priority' => ['nullable', Rule::in(['low', 'normal', 'high'])],
             'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
             'file_path' => ['nullable', 'string', 'max:500'],
             'use_tools' => ['nullable', 'boolean'],
             'opencode_cli' => ['nullable', 'boolean'],
+            'attachment_ids' => ['nullable', 'array', 'max:'.(int) config('chat.attachments.max_files', 5)],
+            'attachment_ids.*' => ['integer'],
             'context' => ['nullable', 'array', 'max:400'],
             'context.*.role' => ['required', Rule::in(['system', 'user', 'assistant'])],
             'context.*.content' => ['required', 'string'],
         ]);
 
         set_time_limit(1200);
+        $content = (string) ($validated['content'] ?? '');
         $modelId = $validated['model_id'] ?? null;
         $useOpencode = (bool) ($validated['opencode_cli'] ?? false);
+        $useTools = (bool) ($validated['use_tools'] ?? false);
         $autoMode = ! $useOpencode && $modelId === null;
+
+        try {
+            $attachments = $this->attachments->resolve($validated['attachment_ids'] ?? [], $conversation);
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
+        }
+
+        if (trim($content) === '' && $attachments === []) {
+            return response()->json(['status' => 'failed', 'message' => 'Tulis pesan atau lampirkan file terlebih dahulu.'], 422);
+        }
+
+        $hasImages = collect($attachments)->contains(fn (ChatAttachment $a) => $a->isImage());
+
+        if ($useOpencode && $hasImages) {
+            return response()->json([
+                'status' => 'failed',
+                'message' => 'OpenCode CLI belum mendukung lampiran gambar. Pilih model lain atau mode Otomatis.',
+            ], 422);
+        }
+
+        $attachmentsText = $hasImages ? '' : $this->attachments->contextBlock($attachments);
 
         try {
             $fileContext = null;
@@ -310,34 +376,39 @@ class ChatController extends Controller
 
             $sendWithRouter = fn () => $chat->send(
                 $conversation,
-                $validated['content'],
+                $content,
                 $validated['task_type'] ?? 'general',
                 $validated['priority'] ?? 'normal',
                 $modelId,
                 $fileContext,
-                (bool) ($validated['use_tools'] ?? false),
+                $useTools,
                 $validated['context'] ?? null,
+                $attachments,
             );
 
             if ($useOpencode) {
                 [$userMessage, $assistantMessage] = app(OpenCodeCliService::class)->send(
                     $conversation,
-                    $validated['content'],
+                    $content,
                     $fileContext,
+                    $attachmentsText,
                 );
-            } elseif ($autoMode) {
+            } elseif ($autoMode && ! $useTools && ! $hasImages) {
                 try {
                     // Pilihan utama mode Otomatis: OpenCode CLI.
                     [$userMessage, $assistantMessage] = app(OpenCodeCliService::class)->send(
                         $conversation,
-                        $validated['content'],
+                        $content,
                         $fileContext,
+                        $attachmentsText,
                     );
                 } catch (Throwable) {
                     // OpenCode CLI gagal: fallback ke ModelRouter (perilaku Otomatis sebelumnya).
                     [$userMessage, $assistantMessage] = $sendWithRouter();
                 }
             } else {
+                // Model spesifik, mode Otomatis dengan tools, atau ada gambar: OpenCode CLI tidak
+                // menerima tool PCOS/gambar, jadi langsung ke ModelRouter.
                 [$userMessage, $assistantMessage] = $sendWithRouter();
             }
         } catch (Throwable $e) {
@@ -353,6 +424,9 @@ class ChatController extends Controller
             ], 502);
         }
 
+        $this->attachments->syncForMessage($userMessage, $conversation, $attachments);
+        $userMessage->load('attachments');
+
         return response()->json([
             'status' => 'ok',
             'conversation' => ['id' => $conversation->id, 'title' => $conversation->title],
@@ -365,13 +439,15 @@ class ChatController extends Controller
         set_time_limit(1200);
 
         $validated = $request->validate([
-            'content' => ['required', 'string', 'max:20000'],
+            'content' => ['nullable', 'string', 'max:20000'],
             'task_type' => ['nullable', Rule::in(self::TASK_TYPES)],
             'priority' => ['nullable', Rule::in(['low', 'normal', 'high'])],
             'model_id' => ['nullable', 'integer', 'exists:ai_models,id'],
             'file_path' => ['nullable', 'string', 'max:500'],
             'use_tools' => ['nullable', 'boolean'],
             'opencode_cli' => ['nullable', 'boolean'],
+            'attachment_ids' => ['nullable', 'array', 'max:'.(int) config('chat.attachments.max_files', 5)],
+            'attachment_ids.*' => ['integer'],
             'context' => ['nullable', 'array', 'max:400'],
             'context.*.role' => ['required', Rule::in(['system', 'user', 'assistant'])],
             'context.*.content' => ['required', 'string'],
@@ -384,7 +460,22 @@ class ChatController extends Controller
             ], 422);
         }
 
+        $content = (string) ($validated['content'] ?? '');
         $userMessage = $conversation->messages()->whereKey($message)->firstOrFail();
+
+        try {
+            $attachments = $this->attachments->resolve(
+                $validated['attachment_ids'] ?? [],
+                $conversation,
+                $userMessage->id,
+            );
+        } catch (InvalidArgumentException $e) {
+            return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
+        }
+
+        if (trim($content) === '' && $attachments === []) {
+            return response()->json(['status' => 'failed', 'message' => 'Tulis pesan atau lampirkan file terlebih dahulu.'], 422);
+        }
 
         try {
             $fileContext = null;
@@ -398,17 +489,21 @@ class ChatController extends Controller
             [$editedMessage, $assistantMessage] = $chat->editAndReply(
                 $conversation,
                 $userMessage,
-                $validated['content'],
+                $content,
                 $validated['task_type'] ?? 'general',
                 $validated['priority'] ?? 'normal',
                 $validated['model_id'] ?? null,
                 $fileContext,
                 (bool) ($validated['use_tools'] ?? false),
                 $validated['context'] ?? null,
+                $attachments,
             );
         } catch (Throwable $e) {
             return response()->json(['status' => 'failed', 'message' => 'Gagal membuat ulang jawaban. '.($this->friendlyError($e) ?? $this->safeError($e))], 502);
         }
+
+        $this->attachments->syncForMessage($editedMessage, $conversation, $attachments);
+        $editedMessage->load('attachments');
 
         return response()->json(['status' => 'ok', 'messages' => [$editedMessage, $assistantMessage]]);
     }
@@ -472,6 +567,73 @@ class ChatController extends Controller
         } catch (InvalidArgumentException|RuntimeException $e) {
             return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
         }
+    }
+
+    /**
+     * POST /api/chat/attachments — unggah lampiran (gambar atau dokumen) untuk pesan chat.
+     */
+    public function uploadAttachment(Request $request): JsonResponse
+    {
+        $maxKb = (int) config('chat.attachments.max_size_kb', 10240);
+
+        $validated = $request->validate([
+            'file' => ['required', 'file', 'max:'.$maxKb],
+            'conversation_id' => ['nullable', 'integer', 'exists:conversations,id'],
+        ], [
+            'file.required' => 'Pilih file yang akan dilampirkan.',
+            'file.max' => 'Ukuran file melebihi batas '.$maxKb.' KB.',
+        ]);
+
+        try {
+            $attachment = $this->attachments->store(
+                $request->file('file'),
+                isset($validated['conversation_id']) ? (int) $validated['conversation_id'] : null,
+            );
+        } catch (InvalidArgumentException|RuntimeException $e) {
+            return response()->json(['status' => 'failed', 'message' => $e->getMessage()], 422);
+        }
+
+        return response()->json(['status' => 'ok', 'data' => $attachment], 201);
+    }
+
+    /**
+     * DELETE /api/chat/attachments/{attachment} — batalkan lampiran yang belum dikirim.
+     */
+    public function deleteAttachment(ChatAttachment $attachment): JsonResponse
+    {
+        if ($attachment->message_id !== null) {
+            return response()->json([
+                'status' => 'failed',
+                'message' => 'Lampiran sudah terkirim. Hapus lewat edit pesan.',
+            ], 422);
+        }
+
+        $attachment->delete();
+
+        return response()->json(['status' => 'deleted']);
+    }
+
+    /**
+     * GET /chat/attachments/{attachment} — tampilkan/unduh lampiran (wajib login).
+     */
+    public function downloadAttachment(ChatAttachment $attachment)
+    {
+        $disk = Storage::disk($this->attachments->disk());
+
+        if (! $disk->exists($attachment->path)) {
+            abort(404);
+        }
+
+        $mime = $attachment->mime ?: 'application/octet-stream';
+        $inline = $attachment->isImage() || in_array($mime, ['application/pdf', 'text/plain'], true);
+        $filename = str_replace(['"', "\r", "\n"], '', $attachment->original_name);
+
+        return response()->file($disk->path($attachment->path), [
+            'Content-Type' => $mime,
+            'X-Content-Type-Options' => 'nosniff',
+            'Content-Disposition' => ($inline ? 'inline' : 'attachment')
+                .'; filename="'.$filename.'"; filename*=UTF-8\'\''.rawurlencode($attachment->original_name),
+        ]);
     }
 
     /**

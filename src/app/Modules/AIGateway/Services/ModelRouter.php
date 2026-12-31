@@ -272,6 +272,27 @@ class ModelRouter
             throw new InvalidArgumentException('Tidak ada kandidat provider AI yang tersedia.');
         }
 
+        // Tools (file proyek/browser) hanya dikirim ke provider yang adapter-nya mendukung
+        // tool calling; kandidat lain dilewati agar tidak diam-diam menjawab tanpa tools.
+        if ($request->tools !== []) {
+            $toolCandidates = array_values(array_filter(
+                $candidates,
+                fn (array $candidate): bool => $this->adapterSupportsTools($candidate),
+            ));
+
+            if ($toolCandidates === []) {
+                $label = $pinnedId
+                    ? (string) ($candidates[0]['model_key'] ?? $candidates[0]['provider_name'])
+                    : null;
+
+                throw new InvalidArgumentException($label
+                    ? "Model [{$label}] tidak mendukung tool calling. Pilih model lain atau matikan opsi tools."
+                    : 'Tidak ada model AI yang mendukung tool calling. Pilih model lain atau matikan opsi tools.');
+            }
+
+            $candidates = $toolCandidates;
+        }
+
         $lastException = null;
 
         foreach ($candidates as $index => $candidate) {
@@ -524,6 +545,25 @@ class ModelRouter
         // Guard untuk provider yang menghentikan teks tanpa memberi finish reason.
         return mb_strlen($content) >= 80
             && preg_match('/[\pL\pN]$/u', $content) === 1;
+    }
+
+    /**
+     * Apakah adapter provider mendukung tool calling (tools PCOS: file/browser).
+     */
+    protected function adapterSupportsTools(array $candidate): bool
+    {
+        $name = (string) ($candidate['provider_name'] ?? '');
+        $config = (array) config("ai.providers.{$name}", []);
+
+        if (filled($candidate['provider_driver'] ?? null)) {
+            $config['driver'] = $candidate['provider_driver'];
+        }
+
+        try {
+            return $this->makeProvider($name, $config)->supportsTools();
+        } catch (Throwable) {
+            return false;
+        }
     }
 
     protected function makeProvider(string $name, array $config): AIProviderInterface

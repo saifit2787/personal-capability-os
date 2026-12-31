@@ -3,7 +3,7 @@ project: Personal Capability OS
 type: handoff
 status: active
 milestone: Milestone 3
-updated: 2026-12-29
+updated: 2026-12-31
 stack:
   - Laravel 13
   - PHP 8.4
@@ -27,6 +27,25 @@ related:
 
 ## 📝 Catatan Transisi
 Gambaran utuh proyek: [[dokumentasi_lengkap_personal_capability_os_v1_0]]
+
+### Update 31 Desember: lampiran chat & penyempurnaan UI
+- **Lampiran gambar & dokumen:** tabel baru `chat_attachments` (migrasi `2026_12_31_100000_create_chat_attachments_table.php`), model `ChatAttachment`, `AttachmentService`, `DocumentTextExtractor`. File disimpan di disk `local` (`storage/app/private/chat-attachments`).
+  - Endpoint: `POST /api/chat/attachments` (unggah), `DELETE /api/chat/attachments/{attachment}` (batalkan sebelum dikirim), `GET /chat/attachments/{attachment}` (tampil/unduh, wajib login).
+  - Batas: maks. 5 file/pesan, 10 MB/file (`config/chat.php` → `CHAT_ATTACHMENT_*`), ekstensi diizinkan default gambar (`jpg,jpeg,png,gif,webp`), dokumen teks/kode, `pdf`, `docx`, `xlsx`, `pptx`, zip, dll.
+  - Gambar dikirim sebagai `image_url` multimodal (OpenAI-compatible/Gemini `inline_data`); dokumen diekstrak teksnya (txt, pdf, docx, xlsx) dan disuntik sebagai blok konteks. Lampiran gambar (dan `attachment_ids`) membuat mode Otomatis melewati OpenCode CLI; OpenCode CLI manual menolak lampiran gambar (422). `TokenEstimator` menghitung gambar 512 token (bukan base64 per karakter). Pesan bisa berisi lampiran saja tanpa teks. Lampiran ikut terhapus saat pesan/percakapan dihapus.
+  - UI: tombol lampiran di kiri textarea, chip lampiran dengan pratinjau gambar/ukuran file, tempel (Ctrl+V) gambar/file, lampiran tampil di bubble pesan dan bisa diubah saat edit pesan.
+- **UI & konfigurasi:** kotak pesan dirapikan (`.box-main`, tombol lampiran di kiri), `/chat` dikirim dengan header `Cache-Control: no-store` agar perubahan Blade langsung terlihat; `src/public/.user.ini` menaikkan `upload_max_filesize=20M`, `post_max_size=25M`, `max_file_uploads=10`.
+- **Test:** `src/tests/Feature/ChatAttachmentTest.php` (6 test: unggah tolak ekstensi, dokumen jadi konteks, gambar multimodal skip CLI, CLI manual tolak gambar, Gemini `inline_data`, edit hapus lampiran).
+- **Test suite:** `php artisan test` **84 passed (615 assertions)**.
+- **Verifikasi nyata:** bridge Chrome dipakai membuka `/login`, mengisi email `saiful@local`, membuka `/chat`, mengirim pesan lewat UI (tercatat di DB); API chat Otomatis+tools menjawab via Groq `qwen/qwen3.8-27b` dan membuka halaman login, Gemini+tools ditolak 502, Otomatis tanpa tools tetap `opencode_cli`.
+- **Catatan:** `buka pcos/<route>` adalah shortcut shell di mesin pengguna (PowerShell/CMD/Git Bash, detail di `~/.config/opencode/AGENTS.md`), bukan route aplikasi; `/pesan` tidak ada, halaman chat adalah `/chat`.
+
+### Update 31 Desember: otomatis + tools memilih model tool-capable
+- **`ChatController::send`:** mode Otomatis dengan `use_tools=true` tidak lagi lewat OpenCode CLI (tidak menerima tool PCOS); langsung ke `ChatService`/`ModelRouter`. Tanpa tools, mode Otomatis tetap mencoba OpenCode CLI dulu seperti sebelumnya.
+- **`ModelRouter::dispatch`:** jika `tools` non-kosong, kandidat provider disaring hanya yang adapter-nya `supportsTools() === true` (Groq, Cloudflare, OpenRouter, OpenAI, Mistral/openai_compatible). Gemini/OpenCode API/mock dilewati. Model pinned yang tidak mendukung tools ditolak dengan pesan `tidak mendukung tool calling`.
+- **UI `/chat`:** label checkbox tools menjadi "Izinkan AI memakai tools (file proyek & browser)"; tooltip model Otomatis menjelaskan bahwa dengan tools aktif model tool-capable dipilih langsung (OpenCode CLI dilewati).
+- **Test:** `src/tests/Feature/ToolCapableRoutingTest.php` (4 test): auto+tools skip CLI, router skip Gemini dan pilih provider openai_compatible, pinned non-tool ditolak tanpa request, auto tanpa tools tetap pakai CLI.
+- **Verifikasi:** `php artisan test` **84 passed (615 assertions)**; Pint bersih; lint PHP bersih; uji API nyata lolos (Otomatis+tools → Groq, Gemini+tools ditolak, Otomatis tanpa tools → OpenCode CLI).
 
 ### Update 29 Desember: Pengaturan AI
 - **Menu `/ai-settings`:** CRUD provider, model, dan API key (terenkripsi dengan `APP_KEY`); tombol Tes menampilkan penyebab dan langkah perbaikan.

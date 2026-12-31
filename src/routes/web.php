@@ -16,7 +16,13 @@ Route::post('/logout', [LoginController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
 
-Route::view('/chat', 'chat.index')->middleware('auth');
+Route::get('/chat', fn () => response()
+    ->view('chat.index')
+    ->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+    ->header('Pragma', 'no-cache'))->middleware('auth');
+Route::get('/chat/attachments/{attachment}', [ChatController::class, 'downloadAttachment'])
+    ->middleware('auth')
+    ->name('chat.attachment');
 Route::get('/shared/{token}', [ChatController::class, 'shared'])->name('chat.shared');
 Route::view('/memory', 'memory.index')->middleware('auth');
 Route::view('/tasks', 'tasks.index')->middleware('auth');

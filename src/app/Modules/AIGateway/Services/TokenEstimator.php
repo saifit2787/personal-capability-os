@@ -30,7 +30,22 @@ class TokenEstimator
             $content = $message['content'] ?? '';
 
             if (is_array($content)) {
-                $content = json_encode($content, JSON_UNESCAPED_UNICODE) ?: '';
+                // Pesan multimodal (teks + gambar): base64 gambar tidak dihitung per karakter.
+                $textTokens = 0;
+                $known = false;
+                foreach ($content as $part) {
+                    $type = $part['type'] ?? null;
+                    if ($type === 'text') {
+                        $known = true;
+                        $textTokens += $this->estimateText((string) ($part['text'] ?? ''));
+                    } elseif ($type === 'image_url') {
+                        $known = true;
+                        $textTokens += 512;
+                    }
+                }
+                $total += ($known ? $textTokens : $this->estimateText(json_encode($content, JSON_UNESCAPED_UNICODE) ?: '')) + 4;
+
+                continue;
             }
 
             $total += $this->estimateText((string) $content) + 4;

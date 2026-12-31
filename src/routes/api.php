@@ -91,6 +91,8 @@ Route::middleware('pcos')->group(function () {
     Route::get('/chat/models', [ChatController::class, 'models']);
     Route::get('/chat/context', [ChatController::class, 'context']);
     Route::post('/chat/preview', [ChatController::class, 'preview']);
+    Route::post('/chat/attachments', [ChatController::class, 'uploadAttachment']);
+    Route::delete('/chat/attachments/{attachment}', [ChatController::class, 'deleteAttachment']);
     Route::post('/chat/files/read', [ChatController::class, 'readFile']);
     Route::put('/chat/files/apply', [ChatController::class, 'applyFile']);
     Route::apiResource('conversations', ChatController::class);

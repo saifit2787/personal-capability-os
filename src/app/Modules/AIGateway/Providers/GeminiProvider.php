@@ -42,11 +42,12 @@ class GeminiProvider implements AIProviderInterface
 
         foreach ($request->messages as $message) {
             $role = $message['role'] ?? 'user';
-            $text = $message['content'] ?? '';
+            $content = $message['content'] ?? '';
+            $parts = $this->contentParts($content);
 
             if ($role === 'system') {
                 $systemInstruction = [
-                    'parts' => [['text' => $text]],
+                    'parts' => $parts,
                 ];
 
                 continue;
@@ -54,7 +55,7 @@ class GeminiProvider implements AIProviderInterface
 
             $contents[] = [
                 'role' => $role === 'assistant' ? 'model' : 'user',
-                'parts' => [['text' => $text]],
+                'parts' => $parts,
             ];
         }
 
@@ -100,5 +101,38 @@ class GeminiProvider implements AIProviderInterface
             latencyMs: $latencyMs,
             raw: $data,
         );
+    }
+
+    /**
+     * Ubah konten pesan (string atau multimodal OpenAI-style) menjadi parts Gemini.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    protected function contentParts(mixed $content): array
+    {
+        if (! is_array($content)) {
+            return [['text' => (string) $content]];
+        }
+
+        $parts = [];
+        foreach ($content as $part) {
+            $type = $part['type'] ?? null;
+
+            if ($type === 'text') {
+                $parts[] = ['text' => (string) ($part['text'] ?? '')];
+            } elseif ($type === 'image_url') {
+                $url = (string) ($part['image_url']['url'] ?? $part['url'] ?? '');
+                if (preg_match('#^data:([^;]+);base64,(.+)$#s', $url, $match)) {
+                    $parts[] = [
+                        'inline_data' => [
+                            'mime_type' => $match[1],
+                            'data' => $match[2],
+                        ],
+                    ];
+                }
+            }
+        }
+
+        return $parts !== [] ? $parts : [['text' => '']];
     }
 }

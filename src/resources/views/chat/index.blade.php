@@ -386,6 +386,9 @@
             transition: border-color .15s, box-shadow .15s;
         }
         .box:focus-within { border-color: var(--primary); box-shadow: 0 0 0 4px var(--ring), var(--shadow); }
+        .box-main { display: flex; align-items: flex-start; gap: 10px; }
+        .box-main textarea { flex: 1; min-width: 0; }
+        .box-main .attach-main { margin-top: 1px; }
         textarea {
             width: 100%; border: none; outline: none; resize: none; background: transparent;
             font-size: 15px; line-height: 1.55; max-height: 200px; padding: 2px 0;
@@ -461,6 +464,39 @@
         .file-tools button:disabled { opacity: .5; cursor: not-allowed; }
         .scrim { display: none; }
 
+        /* ---------- Lampiran chat ---------- */
+        .attachments {
+            display: flex; flex-direction: column; flex-wrap: nowrap; gap: 6px;
+            flex: none; max-width: 260px; max-height: 170px; overflow-y: auto;
+            border: 1px dashed var(--border); border-radius: 12px; padding: 6px; background: var(--ai-bg);
+        }
+        .attachments[hidden] { display: none; }
+        .att-chip {
+            display: flex; align-items: center; gap: 8px; width: 100%; max-width: 100%;
+            border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px;
+            background: var(--input-bg); font-size: 12.5px;
+        }
+        .att-chip img { width: 38px; height: 38px; object-fit: cover; border-radius: 6px; flex: none; }
+        .att-chip .att-icon { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 6px; background: var(--hover); font-size: 17px; flex: none; }
+        .att-chip .att-info { min-width: 0; display: flex; flex-direction: column; line-height: 1.3; }
+        .att-chip .att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+        .att-chip .att-meta { color: var(--muted); font-size: 11px; }
+        .att-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 16px; line-height: 1; padding: 2px 3px; flex: none; }
+        .att-chip button:hover { color: var(--danger); }
+        .msg.user .user-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: 10px; max-width: 100%; }
+        .msg-attachments { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; justify-content: flex-end; max-width: 78%; }
+        .msg.user .user-row .msg-attachments { margin-top: 0; max-width: 44%; }
+        .msg-att {
+            display: inline-flex; align-items: center; gap: 6px; max-width: 260px;
+            padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px;
+            background: var(--ai-bg); color: var(--text); font-size: 12.5px; text-decoration: none;
+        }
+        .msg-att:hover { border-color: var(--primary); }
+        .msg-att .att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .msg-att-img { padding: 0; overflow: hidden; background: transparent; }
+        .msg-att-img img { display: block; max-width: 220px; max-height: 220px; object-fit: contain; border-radius: 9px; }
+        .box input[type="file"] { display: none; }
+
         @media (max-width: 800px) {
             .side {
                 position: fixed; z-index: 20; inset: 0 auto 0 0; transform: translateX(-100%);
@@ -478,6 +514,10 @@
             .thread { padding: 20px 14px 12px; }
             .composer { padding: 8px 12px 14px; }
             .box { border-radius: 16px; padding: 10px 12px 8px; }
+            .box-main { flex-wrap: wrap; gap: 8px; }
+            .attachments { order: 3; flex-direction: row; flex-wrap: wrap; max-width: 100%; width: 100%; max-height: none; }
+            .att-chip { width: auto; max-width: 100%; }
+            .msg.user .user-row .msg-attachments { max-width: 60%; }
             .msg.user .bubble { max-width: 88%; }
             select#model { max-width: 150px; }
             .box .send-label { display: none; }
@@ -578,8 +618,8 @@
                     <label title="Jika dinyalakan, memori Personal dan Aktivitas ikut dikirim ke provider AI yang menjawab">
                         <input type="checkbox" id="ctx-personal"> Sertakan memori personal &amp; aktivitas
                     </label>
-                    <label title="Jika dinyalakan, AI boleh membaca dan mencari file proyek sendiri; isi file yang dibaca ikut terkirim ke provider AI yang menjawab">
-                        <input type="checkbox" id="use-tools"> Izinkan AI membaca file proyek
+                    <label title="Jika dinyalakan, AI boleh membaca/mencari file proyek dan mengendalikan browser desktop lewat tool PCOS; isi file dan halaman yang dibaca ikut terkirim ke provider AI yang menjawab">
+                        <input type="checkbox" id="use-tools"> Izinkan AI memakai tools (file proyek &amp; browser)
                     </label>
                 </div>
                 <div class="ctxpanel" id="ctx-panel" hidden></div>
@@ -598,7 +638,13 @@
                     <div class="file-status" id="file-status">File hanya dapat diubah setelah dibaca dan disetujui melalui tombol Terapkan perubahan.</div>
                 </details>
                 <div class="box">
-                    <textarea id="input" rows="1" placeholder="Tulis pesan..." autofocus></textarea>
+                    <div class="box-main">
+                        <button type="button" class="icon-btn attach-main" id="attach-btn" title="Tambah gambar atau dokumen (maks. 5 file, 10 MB/file)" aria-label="Lampirkan gambar atau dokumen">
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m21.4 11.1-8.8 8.8a5 5 0 0 1-7.1-7.1l8.9-8.9a3.3 3.3 0 0 1 4.7 4.7l-8.8 8.8a1.7 1.7 0 0 1-2.4-2.4l8.1-8.1"/></svg>
+                        </button>
+                        <div class="attachments" id="attachments" hidden></div>
+                        <textarea id="input" rows="1" placeholder="Tulis pesan..." autofocus></textarea>
+                    </div>
                     <div class="box-bar">
                         <div class="box-tools">
                             <select id="model" title="Otomatis: OpenCode CLI diutamakan, fallback ke provider lain">
@@ -612,6 +658,7 @@
                             </select>
                         </div>
                         <div class="box-actions">
+                            <input type="file" id="attach-input" multiple accept="image/*,.pdf,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.yaml,.yml,.html,.htm,.css,.js,.ts,.tsx,.jsx,.php,.py,.rb,.java,.sql,.log,.docx,.xlsx,.doc,.xls,.ppt,.pptx,.zip">
                             <button type="button" class="icon-btn" id="card-open" title="Kartu konteks proyek" aria-label="Kartu konteks proyek">
                                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 9h10M7 13h10M7 17h6"/></svg>
                             </button>
@@ -645,7 +692,7 @@
                         <button type="button" class="send" id="preview-send">Kirim</button>
                     </div>
                 </dialog>
-                <div class="hint">Enter kirim &middot; Shift+Enter baris baru &middot; Riwayat dikirim utuh ke model yang menjawab, jadi pergantian model tetap melanjutkan percakapan ini.</div>
+                <div class="hint">Enter kirim &middot; Shift+Enter baris baru &middot; Klik ikon klip atau tempel (Ctrl+V) gambar/file ke kotak pesan untuk melampirkan otomatis &middot; Riwayat dikirim utuh ke model yang menjawab.</div>
             </div>
         </div>
     </main>
@@ -654,7 +701,8 @@
 <script>
 (function () {
     var $ = function (id) { return document.getElementById(id); };
-    var state = { convs: [], projects: [], projectId: null, tasks: [], tasksFor: null, current: null, messages: [], sending: false, editMessageId: null, fileHash: null, fileOriginal: null, filePath: null, collapsedProjects: {} };
+    var state = { convs: [], projects: [], projectId: null, tasks: [], tasksFor: null, current: null, messages: [], sending: false, editMessageId: null, fileHash: null, fileOriginal: null, filePath: null, collapsedProjects: {}, pendingAttachments: [], uploading: 0 };
+    var MAX_ATTACHMENTS = {{ (int) config('chat.attachments.max_files', 5) }};
 
     /* ---------- API ---------- */
     function api(method, url, body) {
@@ -674,6 +722,138 @@
                 return j;
             });
         });
+    }
+
+    /* ---------- Lampiran ---------- */
+    function attSize(bytes) {
+        if (bytes >= 1048576) { return (bytes / 1048576).toFixed(1).replace('.', ',') + ' MB'; }
+        if (bytes >= 1024) { return Math.round(bytes / 1024) + ' KB'; }
+        return bytes + ' B';
+    }
+
+    function attIcon(a) {
+        if (a.kind === 'image') { return ''; }
+        var ext = String(a.original_name || '').split('.').pop().toLowerCase();
+        if (ext === 'pdf') { return '📕'; }
+        if (ext === 'doc' || ext === 'docx') { return '📘'; }
+        if (ext === 'xls' || ext === 'xlsx' || ext === 'csv') { return '📗'; }
+        if (ext === 'ppt' || ext === 'pptx') { return '📙'; }
+        return '📄';
+    }
+
+    function renderPending() {
+        var box = $('attachments');
+        var list = state.pendingAttachments;
+        box.hidden = !list.length && !state.uploading;
+        box.innerHTML = list.map(function (a) {
+            var preview = a.kind === 'image'
+                ? '<img src="' + esc(a.url) + '" alt="' + esc(a.original_name) + '">'
+                : '<span class="att-icon">' + attIcon(a) + '</span>';
+            return '<div class="att-chip">' + preview +
+                '<span class="att-info"><span class="att-name" title="' + esc(a.original_name) + '">' + esc(a.original_name) + '</span>' +
+                '<span class="att-meta">' + esc(attSize(a.size || 0)) + '</span></span>' +
+                '<button type="button" data-remove-attachment="' + a.id + '" title="Hapus lampiran" aria-label="Hapus lampiran">&times;</button></div>';
+        }).join('') + (state.uploading ? '<div class="att-chip"><span class="att-info"><span class="att-name">Mengunggah lampiran...</span></span></div>' : '');
+    }
+
+    function updateAttachBusy() {
+        $('attach-btn').disabled = state.uploading > 0 || state.pendingAttachments.length >= MAX_ATTACHMENTS;
+        if (state.uploading > 0) { $('send').disabled = true; }
+        else if (!state.sending) { $('send').disabled = false; }
+        renderPending();
+    }
+
+    function clearPendingAttachments() {
+        state.pendingAttachments = [];
+        renderPending();
+        updateAttachBusy();
+    }
+
+    function uploadAttachmentFile(file) {
+        if (state.pendingAttachments.length + state.uploading >= MAX_ATTACHMENTS) {
+            showError('Maksimal ' + MAX_ATTACHMENTS + ' lampiran per pesan.');
+            return;
+        }
+        state.uploading++;
+        updateAttachBusy();
+        var fd = new FormData();
+        fd.append('file', file);
+        if (state.current) { fd.append('conversation_id', state.current); }
+        fetch('/api/chat/attachments', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+        }).then(function (r) {
+            if (r.status === 401) { window.location.href = '/login'; throw new Error('Sesi habis, silakan masuk lagi.'); }
+            return r.json().catch(function () { return {}; }).then(function (j) {
+                if (!r.ok) { throw new Error(j.message || ('Gagal mengunggah lampiran (' + r.status + ').')); }
+                return j;
+            });
+        }).then(function (j) {
+            state.pendingAttachments.push(j.data);
+            hideError();
+        }).catch(function (e) {
+            showError(e.message);
+        }).then(function () {
+            state.uploading = Math.max(0, state.uploading - 1);
+            updateAttachBusy();
+        });
+    }
+
+    function pastedFileName(file, index) {
+        var name = (file && file.name) ? String(file.name) : '';
+        if (/\.[a-z0-9]+$/i.test(name)) { return name; }
+        var type = String((file && file.type) || '').toLowerCase();
+        var map = {
+            'image/png': 'png', 'image/jpeg': 'jpg', 'image/jpg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp',
+            'application/pdf': 'pdf', 'text/plain': 'txt', 'text/markdown': 'md', 'text/csv': 'csv',
+            'application/json': 'json', 'application/zip': 'zip',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx'
+        };
+        var ext = map[type] || (type.indexOf('image/') === 0 ? type.split('/')[1].replace('jpeg', 'jpg') : 'bin');
+        var base = name.replace(/[\\/:*?"<>|]/g, '_') || ('tempel-' + Date.now() + (index ? '-' + index : ''));
+        if (!/\.[a-z0-9]+$/i.test(base)) { base += '.' + ext; }
+        return base;
+    }
+
+    function handlePasteFiles(files) {
+        var list = Array.prototype.slice.call(files || []);
+        if (!list.length) { return; }
+        if (state.sending) { showError('Tunggu jawaban selesai sebelum menempel lampiran.'); return; }
+        var remaining = MAX_ATTACHMENTS - state.pendingAttachments.length - state.uploading;
+        if (remaining <= 0) { showError('Maksimal ' + MAX_ATTACHMENTS + ' lampiran per pesan.'); return; }
+        list.slice(0, remaining).forEach(function (file, index) {
+            var name = pastedFileName(file, index);
+            var named = (file.name && file.name === name) ? file : new File([file], name, { type: file.type || 'application/octet-stream' });
+            uploadAttachmentFile(named);
+        });
+        if (list.length > remaining) {
+            showError('Hanya ' + remaining + ' lampiran yang bisa ditambahkan (maks. ' + MAX_ATTACHMENTS + ').');
+        }
+    }
+
+    function contentText(content) {
+        if (!Array.isArray(content)) { return content == null ? '' : String(content); }
+        return content.map(function (part) {
+            if (part && part.type === 'text') { return part.text || ''; }
+            if (part && part.type === 'image_url') { return '[gambar dilampirkan]'; }
+            return '';
+        }).join('\n').trim();
+    }
+
+    function messageAttachmentsHtml(list) {
+        if (!list || !list.length) { return ''; }
+        return '<div class="msg-attachments">' + list.map(function (a) {
+            if (a.kind === 'image') {
+                return '<a class="msg-att msg-att-img" href="' + esc(a.url) + '" target="_blank" rel="noopener" title="' + esc(a.original_name) + '">' +
+                    '<img src="' + esc(a.url) + '" alt="' + esc(a.original_name) + '" loading="lazy"></a>';
+            }
+            return '<a class="msg-att" href="' + esc(a.url) + '" target="_blank" rel="noopener" title="' + esc(a.original_name) + '">' +
+                '<span>' + attIcon(a) + '</span><span class="att-name">' + esc(a.original_name) + '</span></a>';
+        }).join('') + '</div>';
     }
 
     /* ---------- Render teks (aman: escape dulu, baru beri tag) ---------- */
@@ -804,9 +984,13 @@
         var opencodeThread = state.messages.some(function (m) { return m.provider_name === 'opencode_cli'; });
         state.messages.forEach(function (m) {
             if (m.role === 'user') {
+                var userText = contentText(m.content);
                 html += '<div class="msg user">' +
                         (opencodeThread ? '' : '<button type="button" class="edit-message" data-edit-message="' + m.id + '">Edit</button>') +
-                        '<div class="bubble">' + esc(m.content) + '</div></div>';
+                        '<div class="user-row">' +
+                        messageAttachmentsHtml(m.attachments || m._attachments || []) +
+                        (userText ? '<div class="bubble">' + esc(userText) + '</div>' : '') +
+                        '</div></div>';
                 return;
             }
             var key = (m.provider_name || '') + '/' + (m.model_key || '');
@@ -838,7 +1022,7 @@
 
     function setBusy(b) {
         var sendBtn = $('send');
-        sendBtn.disabled = b;
+        sendBtn.disabled = b || state.uploading > 0;
         sendBtn.querySelector('.send-label').textContent = b ? 'Menunggu...' : (state.editMessageId ? 'Kirim ulang' : 'Kirim');
         sendBtn.title = b ? 'Menunggu jawaban' : (state.editMessageId ? 'Kirim ulang pesan' : 'Kirim');
     }
@@ -888,6 +1072,7 @@
             syncProjectActions();
             state.editMessageId = null;
             $('edit-banner').hidden = true;
+            clearPendingAttachments();
             setBusy(false);
             $('ctx-personal').checked = !!r.data.include_personal;
             refreshContext();
@@ -901,6 +1086,7 @@
         state.messages = [];
         state.editMessageId = null;
         $('edit-banner').hidden = true;
+        clearPendingAttachments();
         setBusy(false);
         $('ctx-personal').checked = false;   // privasi: default tidak menyertakan memori personal
         refreshContext();
@@ -911,10 +1097,13 @@
     function editMessage(id) {
         var index = state.messages.findIndex(function (m) { return m.id === id; });
         if (index < 0 || state.messages[index].role !== 'user') return;
-        if ($('input').value.trim() && !window.confirm('Ganti draf yang sedang ada di kotak pesan?')) return;
+        if (($('input').value.trim() || state.pendingAttachments.length) && !window.confirm('Ganti draf yang sedang ada di kotak pesan?')) return;
         if (index < state.messages.length - 1 && !window.confirm('Jawaban dan semua pesan setelah pertanyaan ini akan dihapus lalu dibuat ulang. Lanjutkan?')) return;
         state.editMessageId = id;
-        $('input').value = state.messages[index].content;
+        $('input').value = contentText(state.messages[index].content);
+        state.pendingAttachments = (state.messages[index].attachments || []).slice();
+        renderPending();
+        updateAttachBusy();
         $('edit-banner').hidden = false;
         setBusy(false);
         autosize();
@@ -924,6 +1113,7 @@
     function cancelEdit() {
         state.editMessageId = null;
         $('edit-banner').hidden = true;
+        clearPendingAttachments();
         setBusy(false);
     }
 
@@ -973,8 +1163,10 @@
         var override = state.override;
         state.override = null;
         if (state.sending) { return; }
+        if (state.uploading > 0) { showError('Tunggu unggahan lampiran selesai.'); return; }
         var text = $('input').value.trim();
-        if (!text) { return; }
+        var pending = state.pendingAttachments.slice();
+        if (!text && !pending.length) { return; }
         var editingId = state.editMessageId;
         var editingIndex = editingId ? state.messages.findIndex(function (m) { return m.id === editingId; }) : -1;
         if (editingId && (editingIndex < 0 || !state.current)) { cancelEdit(); return; }
@@ -991,9 +1183,10 @@
         if (editingId) {
             state.messages = state.messages.slice(0, editingIndex + 1);
             state.messages[editingIndex].content = text;
+            state.messages[editingIndex].attachments = pending;
             state.messages[editingIndex]._editing = true;
         } else {
-            state.messages.push({ role: 'user', content: text, _temp: true });
+            state.messages.push({ role: 'user', content: text, _temp: true, _attachments: pending });
         }
         renderThread();
 
@@ -1006,6 +1199,7 @@
 
         ensure.then(function (id) {
             var payload = { content: text, task_type: $('task').value };
+            if (pending.length) { payload.attachment_ids = pending.map(function (a) { return a.id; }); }
             if (state.filePath) { payload.file_path = state.filePath; }
             var modelValue = $('model').value;
             if (modelValue === 'opencode_cli') {
@@ -1020,6 +1214,7 @@
                 : api('POST', '/api/conversations/' + id + '/messages', payload);
         }).then(function (r) {
             watchCard(state.projectId);
+            clearPendingAttachments();
             if (editingId) {
                 state.messages = state.messages.slice(0, editingIndex).concat(r.messages);
                 state.editMessageId = null;
@@ -1092,7 +1287,7 @@
             '<div style="text-align:right"><button type="button" class="linkbtn" data-copy>Copy</button></div>' +
             messages.map(function (m) {
                 return '<div style="font-size:12px;color:var(--muted)">' + esc(m.role.toUpperCase()) + '</div>' +
-                    '<textarea data-role="' + esc(m.role) + '" rows="' + (m.role === 'user' ? 3 : 8) + '" style="display:block;width:100%;margin-bottom:8px;padding:8px;border:1px solid var(--border);border-radius:8px;resize:vertical;font-size:13px">' + esc(m.content) + '</textarea>';
+                    '<textarea data-role="' + esc(m.role) + '" rows="' + (m.role === 'user' ? 3 : 8) + '" style="display:block;width:100%;margin-bottom:8px;padding:8px;border:1px solid var(--border);border-radius:8px;resize:vertical;font-size:13px">' + esc(contentText(m.content)) + '</textarea>';
             }).join('') + '</details>';
     }
 
@@ -1105,7 +1300,7 @@
         });
         return previewBlock('SYSTEM', system, false) + pairs.map(function (pair, i) {
             var last = i === pairs.length - 1;
-            var title = (last ? 'Pertanyaan sekarang: ' : 'Tanya jawab ' + (i + 1) + ': ') + pair[0].content.replace(/\s+/g, ' ').slice(0, 70);
+            var title = (last ? 'Pertanyaan sekarang: ' : 'Tanya jawab ' + (i + 1) + ': ') + contentText(pair[0].content).replace(/\s+/g, ' ').slice(0, 70);
             return previewBlock(title, pair, last);
         }).join('');
     }
@@ -1122,7 +1317,7 @@
 
     function preview() {
         var text = $('input').value.trim();
-        if (!text || state.sending) { return; }
+        if ((!text && !state.pendingAttachments.length) || state.sending || state.uploading > 0) { return; }
         hideError();
         var body = {
             content: text,
@@ -1132,6 +1327,9 @@
             include_personal: $('ctx-personal').checked,
             use_tools: $('use-tools').checked
         };
+        if (state.pendingAttachments.length) {
+            body.attachment_ids = state.pendingAttachments.map(function (a) { return a.id; });
+        }
         if (state.filePath) { body.file_path = state.filePath; }
         api('POST', '/api/chat/preview', body).then(function (r) {
             previewSaved = r.data.saved_tokens || 0;
@@ -1162,13 +1360,19 @@
     }
     function syncTask() {
         var opencode = $('model').value === 'opencode_cli';
+        var useTools = $('use-tools').checked;
         $('task').disabled = !!$('model').value;
         $('create').disabled = opencode;
         $('use-tools').disabled = opencode;
         $('model').title = opencode
             ? 'OpenCode CLI: agen di folder proyek, jawaban diambil setelah selesai'
-            : ($('model').value === '' ? 'Otomatis: OpenCode CLI diutamakan, fallback ke provider lain' : 'Model AI yang menjawab');
+            : ($('model').value === ''
+                ? (useTools
+                    ? 'Otomatis + tools: model AI tool-capable dipilih langsung (OpenCode CLI dilewati)'
+                    : 'Otomatis: OpenCode CLI diutamakan, fallback ke provider lain')
+                : 'Model AI yang menjawab');
     }
+    $('use-tools').addEventListener('change', syncTask);
 
     var CTX_LABELS = { competency: 'Kompetensi', project: 'Proyek', personal: 'Personal', activity: 'Aktivitas' };
     var CTX_ORDER = ['competency', 'project', 'personal', 'activity'];
@@ -1380,6 +1584,44 @@
         });
     });
 
+    document.addEventListener('paste', function (e) {
+        var cd = e.clipboardData || window.clipboardData;
+        if (!cd) { return; }
+        if (e.target && e.target.closest && e.target.closest('#file-tools')) { return; }
+        var files = [];
+        if (cd.files && cd.files.length) {
+            files = Array.prototype.slice.call(cd.files);
+        } else if (cd.items) {
+            Array.prototype.slice.call(cd.items).forEach(function (item) {
+                if (item.kind === 'file') {
+                    var f = item.getAsFile();
+                    if (f) { files.push(f); }
+                }
+            });
+        }
+        if (!files.length) { return; }
+        e.preventDefault();
+        handlePasteFiles(files);
+    });
+    $('attach-btn').addEventListener('click', function () { $('attach-input').click(); });
+    $('attach-input').addEventListener('change', function () {
+        var files = Array.prototype.slice.call(this.files || []);
+        this.value = '';
+        files.forEach(function (file) { uploadAttachmentFile(file); });
+    });
+    $('attachments').addEventListener('click', function (e) {
+        var btn = e.target.closest('[data-remove-attachment]');
+        if (!btn) { return; }
+        var id = parseInt(btn.getAttribute('data-remove-attachment'), 10);
+        var att = state.pendingAttachments.filter(function (a) { return a.id === id; })[0];
+        state.pendingAttachments = state.pendingAttachments.filter(function (a) { return a.id !== id; });
+        renderPending();
+        updateAttachBusy();
+        if (att && att.message_id == null) {
+            api('DELETE', '/api/chat/attachments/' + id).catch(function () { /* biarkan dibersihkan otomatis */ });
+        }
+    });
+
     $('send').addEventListener('click', send);
     var cardFields = { goal: 'Tujuan keseluruhan', done: 'Sudah selesai', doing: 'Sedang dikerjakan', next: 'Berikutnya', decisions: 'Keputusan penting' };
     var cardProject = null;
@@ -1533,6 +1775,7 @@
 
     /* ---------- Mulai ---------- */
     syncTask();
+    updateAttachBusy();
     loadModels();
     renderThread();
     loadProjects().then(function () { return loadList(); }).then(function () {
