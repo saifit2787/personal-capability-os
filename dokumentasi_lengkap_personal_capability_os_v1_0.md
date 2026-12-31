@@ -11,7 +11,7 @@ status: in-progress
 
 # Personal Capability OS (PCOS) v1.0 — Dokumentasi Proyek
 
-> Terakhir diperbarui: 28 Desember 2026, mengikuti `HANDOFF.md` per 28 Desember (Milestone 3 berjalan).
+> Terakhir diperbarui: 31 Desember 2026, mengikuti `HANDOFF.md` per 31 Desember (Milestone 3 berjalan).
 
 Status sesi terbaru: [[HANDOFF]]
 
@@ -91,6 +91,18 @@ Status sesi terbaru: [[HANDOFF]]
 - **Test PHPUnit:** 56 test (498 asersi) lulus di SQLite `:memory:` dengan `Http::fake()` tanpa request nyata, mencakup enkripsi/masking key, impor `.env` (dry-run & idempoten), rotasi 429/cooldown/`Retry-After`, fallback `.env`, CRUD `/api/ai-settings`, serta tes koneksi (OpenAI-compatible/Gemini, matriks error, timeout, redaksi, batas 500 karakter). Perintah: `docker compose exec app php artisan test`.
 - **Status:** Tahap 1–6 selesai dan terverifikasi. API key AI di `.env` sudah dikosongkan setelah backup `APP_KEY` + database (backup di luar repo); key aktif hanya tersimpan terenkripsi di database. Detail di `HANDOFF.md` bagian 9.
 
+### Tambahan 29 Desember — Tool browser, hemat token, kartu konteks, OpenCode CLI
+- **Tool browser desktop:** bridge host `http://127.0.0.1:4097` (Node + `playwright-core`, memakai Chrome terpasang), autostart Scheduled Task `PCOS Browser Bridge`. Tool: `browser_open`, `browser_snapshot`, `browser_click`, `browser_fill` (`config/browser_tools.php`); hanya dikirim saat checkbox tools aktif. Tool browser bisa dipakai model provider tool-capable, belum lewat OpenCode CLI (rencana wrapper MCP).
+- **OpenCode CLI di Chat:** `opencode serve` dedicated `127.0.0.1:4096` (Scheduled Task `OpenCode Serve PCOS`), `OpenCodeCliService`, default model gratis `opencode/deepseek-v4.1-flash-free`. Mode Otomatis tanpa tools mencoba OpenCode CLI dulu lalu fallback ke `ModelRouter`; percakapan proyek memicu evaluasi kartu.
+- **Hemat token & kartu konteks:** kartu konteks proyek dibuat/diperbarui otomatis lewat AI Gateway (default Gemini `gemini-3.5-flash-lite`, fallback provider lain); `config/chat.php` membatasi `max_card_tokens` (800) dan `token_safety_margin` (0.1); `HistorySelector` mengirim 1 tanya jawab terakhir + maks. 3 relevan; pratinjau konteks `POST /api/chat/preview`; jawaban evaluator dipotong maks. 2000 karakter.
+- **UI `/chat`:** redesign ala Claude Desktop (tema hangat light/dark, sidebar kolaps tersimpan di localStorage), renderer blok kode Markdown diperbaiki.
+- **Pengaturan AI `/ai-settings`:** CRUD provider/model/key terenkripsi, tes koneksi, rotasi key otomatis saat 429 (detail di bagian 9 `HANDOFF.md`).
+
+### Tambahan 31 Desember — Lampiran chat & routing model tool-capable
+- **Lampiran gambar & dokumen:** tabel `chat_attachments`, model `ChatAttachment`, `AttachmentService`, `DocumentTextExtractor`, file di `storage/app/private/chat-attachments`. Endpoint `POST /api/chat/attachments`, `DELETE /api/chat/attachments/{attachment}`, `GET /chat/attachments/{attachment}`. Batas 5 file/pesan, 10 MB/file (`CHAT_ATTACHMENT_*`), ekstensi gambar + dokumen teks/kode/pdf/docx/xlsx/pptx/zip. Gambar multimodal (`image_url`/Gemini `inline_data`, 512 token estimasi), dokumen diekstrak jadi blok konteks; lampiran ikut terhapus saat pesan/percakapan dihapus. UI: tombol lampiran, chip pratinjau, tempel Ctrl+V, lampiran bisa diubah saat edit pesan. `src/public/.user.ini` menaikkan batas upload PHP; `/chat` memakai `Cache-Control: no-store`.
+- **Routing Otomatis + tools:** mode Otomatis dengan tools melewati OpenCode CLI dan langsung ke `ChatService`/`ModelRouter`; router menyaring kandidat hanya adapter `supportsTools() === true` (Groq, Cloudflare, OpenRouter, OpenAI, Mistral); Gemini/OpenCode API/mock dilewati; model pinned non-tool ditolak. Tanpa tools, mode Otomatis tetap mencoba OpenCode CLI dulu.
+- **Test:** `ChatAttachmentTest` (6 test) + `ToolCapableRoutingTest` (4 test); total suite **84 passed (615 assertions)**. Commit `f722814`, sudah di-push ke `origin/main` 31 Desember 2026.
+
 ### 🚧 Masalah yang Diketahui
 - **Model gratis OpenCode tidak bisa dipakai lewat API.** Request dari aplikasi ditolak (`Model is unavailable` / `FreeUsageLimitError`), sedangkan OpenCode CLI berhasil karena memakai akses gratis bawaannya sendiri. Pilihan: nonaktifkan provider (`ai_providers.is_active = 0`) atau pakai model Zen berbayar (tanpa akhiran `-free`, set `is_free = 0`). Aplikasi tetap berjalan karena auto-fallback ke provider lain.
 - *(Terselesaikan)* Dashboard tertahan di `LOADING...` karena `<script>` yang terpotong; sudah diperbaiki.
@@ -99,6 +111,7 @@ Status sesi terbaru: [[HANDOFF]]
 - Verifikasi di browser: blok kode, tombol Salin, input multi-baris, buat/pilih proyek, kesinambungan lintas chat.
 - Tambah test: parser Markdown dan tool calling.
 - Hubungkan alur persetujuan `apply_project_edit`.
+- Bungkus tool browser desktop sebagai wrapper MCP agar bisa dipakai OpenCode CLI.
 - Buat izin tulis log permanen di Docker.
 - Memutuskan nasib provider OpenCode (nonaktifkan atau pakai model berbayar).
 - Membangun modul `Assessment` (skor 0–100 per area kompetensi, level kemandirian, bukti; evaluasi 2 mingguan).
